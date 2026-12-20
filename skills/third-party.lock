@@ -1,0 +1,20 @@
+# Third-party skills, one source per line:
+#   <repo>  <commit>  <skill dir>...
+# <repo> is owner/name on GitHub or any git URL. Each skill dir is a shell glob that matches
+# a directory containing SKILL.md (* also matches across /); "!glob" excludes matches.
+# `minion skills install` copies each skill and its license to skills/third-party/<name>/
+# (gitignored). `minion skills update` updates each source to its latest commit and reinstalls
+# the skills. Review the diff before committing it.
+
+# All of Matt's engineering and productivity skills; in-progress and misc are excluded.
+mattpocock/skills  6634aff3416b6cd9cc6ac825ab68349096ff35eb  skills/engineering/* skills/productivity/*
+
+# doc-coauthoring and skill-creator compete with Matt's grilling and writing-for-agents.
+# web-artifacts-builder is for claude.ai artifacts. claude-api would shadow the copy that ships
+# and updates with Claude Code. academy-guide and discernment-nudge run on nearly every reply.
+anthropics/skills  c82f95bc9d46711013adb11f692bcd915f559ce0  skills/* !skills/doc-coauthoring !skills/skill-creator !skills/web-artifacts-builder !skills/claude-api !skills/academy-guide !skills/discernment-nudge
+
+# pstack: in-your-own-words, ketchup and sharpen, plus bro, whose voice ketchup borrows.
+cursor/plugins  37a77f767cd0a409a746e00bff005f6a9166d218  pstack/skills/in-your-own-words pstack/skills/ketchup pstack/skills/sharpen pstack/skills/bro
+
+blader/humanizer  f71fb82485eea4b8c4ba046d18578fe780f5fc04  skills/humanizer

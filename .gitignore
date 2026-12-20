@@ -1,3 +1,6 @@
 tmp/
 .env*
 .DS_Store
+skills/third-party/
+skills/third-party.new/
+skills/third-party.old/

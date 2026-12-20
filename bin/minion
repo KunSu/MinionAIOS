@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# minion: the MinionAIOS command.
+#   minion init              create ~/.minion/workstreams/ (safe to run again; keeps existing contents)
+#   minion skills install    install the third-party skills pinned in skills/third-party.lock
+#   minion skills update     update each source in the lock to its latest commit, then install
+# MINION_HOME overrides ~/.minion.
+set -eu
+
+die() { echo "minion: $*" >&2; exit 1; }
+
+# Find this script's repo, following symlinks (bash 3.2 has no readlink -f).
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case "$link" in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
+done
+root=$(cd "$(dirname "$self")/.." && pwd -P)
+lock="$root/skills/third-party.lock"
+dest="$root/skills/third-party"
+new="$dest.new"   # prepare the next installation here, beside $dest
+home=${MINION_HOME:-$HOME/.minion}
+tmp=''
+
+cmd_init() {
+  if [ -d "$home/workstreams" ]; then
+    echo "$home/workstreams already exists"
+  else
+    mkdir -p "$home/workstreams"
+    echo "created $home/workstreams"
+  fi
+}
+
+# Sources use one "<repo> <commit> <pattern>..." line each; skip comments and blank lines.
+sources() { sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$lock" | awk 'NF'; }
+url() { case "$1" in *://*|/*|*@*:*) echo "$1" ;; *) echo "https://github.com/$1.git" ;; esac; }
+export GIT_TERMINAL_PROMPT=0   # fail if a source becomes private, without prompting for a password
+
+# selected <checkout> <pattern>...: list skill directories containing SKILL.md that match the patterns.
+# A pattern is a shell glob matching a directory's path in the repo; "!pattern" excludes matches.
+selected() {
+  local co=$1 dir p keep; shift
+  (cd "$co" && find . -name SKILL.md -not -path './.git/*' | sed -e 's:^\./::' -e 's:/*SKILL\.md$::' | sort) |
+  while IFS= read -r dir; do
+    [ -n "$dir" ] || dir=.
+    keep=0
+    for p in "$@"; do
+      case "$p" in
+        '!'*) case "$dir" in ${p#!}) keep=0 ;; esac ;;
+        *) case "$dir" in $p) keep=1 ;; esac ;;
+      esac
+    done
+    if [ "$keep" = 1 ]; then echo "$dir"; fi
+  done
+}
+
+# license <checkout> <skill dir>: find the nearest license file in the skill directory or a parent.
+license() {
+  local d="$1/$2" f
+  while :; do
+    for f in "$d"/LICENSE "$d"/LICENSE.* "$d"/LICENSE-*; do
+      if [ -f "$f" ]; then echo "$f"; return; fi
+    done
+    [ "$d" = "$1" ] && return
+    d=$(dirname "$d")
+  done
+}
+
+cmd_install() {
+  [ -f "$lock" ] || die "$lock is missing"
+  local repo commit rest dir name co lic p n=0 m=0
+  if [ ! -d "$dest" ] && [ -d "$dest.old" ]; then mv "$dest.old" "$dest"; fi   # restore skills after an interrupted swap
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/minion.XXXXXX")
+  trap 'rm -rf "$tmp" "$new"' EXIT
+  rm -rf "$new"; mkdir "$new"   # keep beside $dest so the swap below uses a rename on the same file system
+  sources > "$tmp/sources"
+  while read -r repo commit rest; do
+    m=$((m + 1)); co="$tmp/src-$m"
+    git init -q "$co"
+    git -C "$co" fetch -q --depth 1 "$(url "$repo")" "$commit" || die "cannot fetch $repo at $commit"
+    git -C "$co" -c advice.detachedHead=false checkout -q FETCH_HEAD
+    set -f; set -- $rest; set +f   # split the patterns without expanding them
+    [ $# -gt 0 ] || die "$repo: no skills listed"
+    selected "$co" "$@" > "$tmp/picked"
+    for p in "$@"; do  # a pattern with no matches means a typo or a skill removed upstream
+      case "$p" in '!'*) continue ;; esac
+      while IFS= read -r dir; do case "$dir" in $p) continue 2 ;; esac; done < "$tmp/picked"
+      die "$repo: $p matches no skills at $commit"
+    done
+    while IFS= read -r dir; do
+      if [ "$dir" = . ]; then name=$(basename "${repo%.git}"); else name=$(basename "$dir"); fi
+      [ ! -e "$new/$name" ] || die "duplicate skill name: $name (second found in $repo $dir)"
+      cp -R "$co/$dir" "$new/$name"
+      rm -rf "$new/$name/.git"
+      lic=$(license "$co" "$dir")
+      if [ -n "$lic" ] && ! ls "$new/$name"/LICENSE* > /dev/null 2>&1; then cp "$lic" "$new/$name/"; fi
+      printf '%s %s %s\n' "$name" "$repo" "$commit" >> "$new/.sources"
+      n=$((n + 1))
+    done < "$tmp/picked"
+  done < "$tmp/sources"
+  [ "$n" -gt 0 ] || die "the lock file selects no skills"
+  cp "$lock" "$new/.lock"
+  # Replace the installed skills only after fetching every source; restore the old skills if the rename fails.
+  rm -rf "$dest.old"
+  if [ -d "$dest" ]; then mv "$dest" "$dest.old" || die "cannot move $dest aside"; fi
+  if ! mv "$new" "$dest"; then
+    if [ -d "$dest.old" ]; then mv "$dest.old" "$dest"; fi
+    die "cannot move the new skills into $dest; the old skills are still in place"
+  fi
+  rm -rf "$dest.old"
+  echo "installed $n skills from $m sources in $dest"
+}
+
+cmd_update() {
+  [ -f "$lock" ] || die "$lock is missing"
+  local out before line repo commit rest latest
+  out=$(mktemp "${TMPDIR:-/tmp}/minion-lock.XXXXXX"); before=$(mktemp "${TMPDIR:-/tmp}/minion-lock.XXXXXX")
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [ -z "$(printf '%s' "$line" | sed -e 's/#.*//' -e 's/[[:space:]]//g')" ]; then echo "$line" >> "$out"; continue; fi
+    read -r repo commit rest <<EOF
+$line
+EOF
+    latest=$(git ls-remote "$(url "$repo")" HEAD | awk '{ print $1; exit }')
+    [ -n "$latest" ] || { rm -f "$out" "$before"; die "cannot read the latest commit for $repo"; }
+    if [ "$latest" != "$commit" ]; then echo "$repo: $commit -> $latest"; fi
+    echo "$line" | sed "s/$commit/$latest/" >> "$out"
+  done < "$lock"
+  cp "$lock" "$before"
+  cat "$out" > "$lock"; rm -f "$out"
+  # Install in a separate process with its own set -e; restore the old lock if installation fails.
+  local old_names new_names
+  old_names=$(awk '{ print $1 }' "$dest/.sources" 2> /dev/null | sort)
+  if ! "$self" skills install; then cat "$before" > "$lock"; rm -f "$before"; die "update failed; skills/third-party.lock is unchanged"; fi
+  rm -f "$before"
+  new_names=$(awk '{ print $1 }' "$dest/.sources" | sort)
+  comm -13 <(echo "$old_names") <(echo "$new_names") | sed '/^$/d; s/^/new skill: /'
+  comm -23 <(echo "$old_names") <(echo "$new_names") | sed '/^$/d; s/^/removed skill: /'
+  echo "review the changes with: git -C $(printf '%q' "$root") diff skills/third-party.lock"
+}
+
+case "${1:-}" in
+  init) cmd_init ;;
+  skills)
+    case "${2:-}" in
+      install) cmd_install ;;
+      update) cmd_update ;;
+      *) die "usage: minion skills install|update" ;;
+    esac ;;
+  *) sed -n '2,6s/^# \{0,1\}//p' "$self"; [ -z "${1:-}" ] || exit 2 ;;
+esac
