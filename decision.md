@@ -1,56 +1,56 @@
 # decision.md
 
-这里记录已经讨论并确定的事。提问前先查这里。
+This file records decisions that have been discussed and settled. Check it before asking questions.
 
 ## 2026-12-17
 
-- corrections.md 放哪：`sessions/<date>-<claude|codex>-<session-id>/corrections.md`，session id 从 SessionStart hook 获取。
-- humanizer 从哪装：`blader/humanizer`。
-- 覆盖提醒：workstream 在 AGENTS.md 里写明覆盖了哪几条核心规则，minion 启动时打印出来。不自动比对标题。
-- Codex 的 `config.toml`：第一版不合并，workstream 里有就直接用，没有就留空。
-- 第一批核心检查：运行 gitleaks、检查 `CLAUDE.md` 的内容是否为 `@AGENTS.md`、运行 shellcheck。shellcheck 没装时提示 `brew install shellcheck`。
-- LICENSE 版权人：`MinionAIOS contributors`。
-- decision.md 放在项目根目录；提问前先查，前提变了可以再问，但要说明原因。
+- Store corrections.md at `sessions/<date>-<claude|codex>-<session-id>/corrections.md`. Get the session id from the SessionStart hook.
+- Install humanizer from `blader/humanizer`.
+- Override notices: each workstream states in AGENTS.md which core rules it overrides. minion prints them at startup. Do not compare headings automatically.
+- Codex's `config.toml`: no merging in the first version. Use the workstream's file if it has one; otherwise, leave it empty.
+- The first core checks: run gitleaks, check that `CLAUDE.md` contains `@AGENTS.md`, and run shellcheck. If shellcheck is missing, show `brew install shellcheck`.
+- The LICENSE copyright holder is `MinionAIOS contributors`.
+- Put decision.md in the project root. Check it before asking questions. If the assumptions have changed, you can ask again, but explain why.
 
 ## 2026-12-19
 
-- install.sh 一步装完：先列出这台机器还缺什么，每项用一句话说明为什么要装。只确认一次，之后不再提示。shellcheck 和 jq、gitleaks 一起通过 Homebrew 安装，不单独提示。
-- `minion` 放进 PATH：`~/.local/bin/minion` symlink 到 `bin/minion`；不在 PATH 里时打印添加方法，不改 shell 配置文件。
-- `~/.local/bin/minion` 已被别的程序占用时，install.sh 在计划里说明将替换它；用户同意后，把原来的改名为 `minion.backup-<时间>` 保留。MinionAIOS 只用自己的 `bin/minion`。
-- harness 的脚本用 shell，其次 TypeScript，不用 Python；要用 TypeScript 先说明原因和运行时，等批准。规则写在 AGENTS.md 第 4 条。第五个 commit 的 `minion check` 加一项：git 跟踪的文件里有 `.py` 就报错（第三方 skills 不进 git，不受影响）。
-- 测试用纯 bash 的 `tests/test_*.sh`，不用 bats。
-- 第三方 skills 装进 `skills/third-party/`（由 gitignore 忽略），来源和锁定的 commit 写在 `skills/third-party.lock`：
-  - mattpocock/skills：engineering 和 productivity 两类全装（27 个），in-progress 和 misc 不装。接受 Matt 的 `code-review` 覆盖 Claude Code 自带的 `/code-review`。
-  - anthropics/skills：不装 doc-coauthoring、skill-creator、web-artifacts-builder、claude-api（会盖住 Claude Code 自带并随版本更新的那份）、academy-guide、discernment-nudge。
-  - pstack：安装 in-your-own-words、ketchup、sharpen。ketchup 会借用 bro 的语气，因此也装 bro。第一版不装 create-verification-skill：它的路径写死为 `.cursor/skills/`，还依赖 maintain-verification-skill。
-  - humanizer：`blader/humanizer` 的 `skills/humanizer`。
+- install.sh installs everything in one run. First, list what the machine is missing and explain in one sentence per item why it is needed. Ask for confirmation once, with no further prompts. Install shellcheck through Homebrew together with jq and gitleaks, without a separate prompt.
+- Put `minion` on PATH: make `~/.local/bin/minion` a symlink to `bin/minion`. If it is not on PATH, print instructions for adding it. Do not edit shell configuration files.
+- If another program already uses `~/.local/bin/minion`, install.sh states in its plan that it will replace it. After the user agrees, rename the existing file to `minion.backup-<time>` and keep it. MinionAIOS uses only its own `bin/minion`.
+- Write harness scripts in shell, with TypeScript as the second choice. Do not use Python. Before using TypeScript, explain why it is needed and which runtime it will use, then wait for approval. This is rule 4 in AGENTS.md. In the fifth commit, make `minion check` report an error if any git-tracked file has a `.py` extension. Third-party skills are not tracked in git, so this does not affect them.
+- Use plain bash scripts named `tests/test_*.sh` for tests. Do not use bats.
+- Install third-party skills in `skills/third-party/`, which gitignore excludes. Record their sources and pinned commits in `skills/third-party.lock`:
+  - mattpocock/skills: install all 27 skills in the engineering and productivity categories. Skip in-progress and misc. Accept that Matt's `code-review` overrides Claude Code's built-in `/code-review`.
+  - anthropics/skills: skip doc-coauthoring, skill-creator, web-artifacts-builder, claude-api (it would override the copy built into Claude Code and updated with each release), academy-guide, and discernment-nudge.
+  - pstack: install in-your-own-words, ketchup, and sharpen. ketchup borrows bro's tone, so install bro too. Skip create-verification-skill in the first version: its path is hardcoded to `.cursor/skills/`, and it also depends on maintain-verification-skill.
+  - humanizer: install `skills/humanizer` from `blader/humanizer`.
 
 ## 2026-12-20
 
-- workstream 就是一个目录：在哪个目录启动 session，就用那个目录的规则、skills、settings 和 MCP server。在 MinionAIOS 目录启动，只加载核心层；在 `~/.minion/workstreams/<name>/` 启动，加载核心层和这个 workstream。CLI、桌面 app 和 Remote Control 都通过选择目录来选择 workstream，不需要启动器，也不用设置环境变量。这条决策取代原先的“每个 workstream 一个配置目录，用 `CLAUDE_CONFIG_DIR` 和 `CODEX_HOME` 启动”。
-- 登录和 memory 不按 workstream 分开：所有目录共用一次登录（包括登录方式相关的设置和已信任的目录列表），memory 仍按各工具原有的方式保存。不要求必须支持 Bedrock。
-- 用户层（`~/.claude`、`~/.claude.json`、`~/.codex`、`~/.agents`）只放登录、memory 和只能放在用户层的设置。其他内容会在每个目录中加载，所以 `minion workstream update` 会列出发现的规则、skills、hooks、permissions、启用的插件或 MCP server。
-- 命令为 `minion workstream new|update|whoami`，移除 `run` 和 `use`。update 将核心层和 workstream 的差异写进 workstream 目录：供 Codex 读取的规则 `AGENTS.override.md`（展开所有 import）、`.claude/settings.json`（合并核心层和 workstream 的 settings，以 workstream 为准）、`.mcp.json`、`.codex/config.toml`（原样保留 `codex-config.toml`，加上 `mcp.json` 中 stdio 和 HTTP 类型的 server），以及 skills 链接。修改 workstream 或更新核心层后，要运行一次 update。
-- Claude Code 通过 import 读取规则：workstream 的 `CLAUDE.md` 内容为 `@AGENTS.md`，`AGENTS.md` 第一行 import 核心层。核心层在目录外，所以在每个 workstream 目录里首次通过终端启动 Claude Code 时，需要批准加载一次；批准前，桌面 app 和 `claude -p` 不会加载核心规则。不能只放 `AGENTS.md`：Claude Code 直接读取 `AGENTS.md` 时，不会为目录外的 import 弹出批准对话框，核心规则会始终无法加载。
-- update 在 `.claude/settings.json` 里用 `enabledMcpjsonServers` 预先批准它写入的 MCP server，信任目录后生效。
-- 覆盖提醒改为运行 update 时在终端打印，取代 2026-12-17 的“minion 启动时打印”：新方式没有单独的启动步骤。
-- `minion workstream new` 和 `update` 只列出用户层中的规则、skills、subagents、commands、hooks、permissions、启用的插件和 MCP server。minion 不修改用户层，也不自动迁移。需要迁移时，按 README.md 的“Moving your existing setup”一节手动操作，或让 agent 按说明操作。自动迁移要处理 symlink、frontmatter、相对 import、`npx skills` 的目录布局，以及运行中的 session 把文件写回等情况，代码难审，出错代价高。这条取代同日早先的自动迁移方案。暂不编写引导迁移的 skill，保持系统简单可控。update 覆盖手动改过的生成文件前，会先备份到 `~/Downloads/minion-backup-<日期>-<时间>/`。
-- Codex 只从已信任的目录加载 `.codex/config.toml`。如果目录不是 git repo，Codex 可能不会主动询问，这时用 `/permissions` 信任该目录；这一点尚未实测。
-- 暂不保证从 workstream 内的 repo 启动 session 时能加载全部配置：Claude Code 会加载 workstream 的规则和 MCP server，但查找 skills 只到 repo 的 git 根目录为止，也不会加载 workstream 的 settings；Codex 默认只读取 repo 或 workstream 一方的配置。
-- 暂不支持云端 session。
-- 用户指南放在 README.md，用英文写给没有技术背景的读者。README.html 暂不放进 repo；手动迁移说明放在 README.md 的“Moving your existing setup”一节。
-- workstream 默认不创建 git repo，只有运行 `minion workstream new <name> --git` 时才会创建。
-- install.sh 不创建 workstream，也不修改 `~/.claude` 和 `~/.codex`；安装完成后提示用户运行 `minion workstream new`。这条决策取代原先“在 minion init 中创建第一个 workstream”的计划，后被 2026-12-21 的安装决策取代。
-- session 启动后不切换 workstream。要切换，先结束当前 session，用 `/handoff`（mattpocock/skills 里的 handoff skill，由 install.sh 安装）交接，再到另一个目录启动新的 session。
-- MCP server 常常含有 token，因此 workstream 里的 `mcp.json`、`codex-config.toml` 和 update 生成的配置只有用户自己能读；`mcp.json` 和 `codex-config.toml` 同时列入 `.gitignore`。
-- workstream 不能叫 `core` 或 `none`，这两个名称已用作 `minion workstream whoami` 的输出。
-- 用户层的 subagents（`~/.claude/agents`）和 commands（`~/.claude/commands`）也放在各自的 workstream 里：update 把 workstream 的 `agents/`、`commands/` 分别链接到 `.claude/agents/`、`.claude/commands/`。
+- A workstream is a directory. A session uses the rules, skills, settings, and MCP servers of the directory where it starts. Starting in the MinionAIOS directory loads only the core layer. Starting in `~/.minion/workstreams/<name>/` loads the core layer and that workstream. In the CLI, desktop app, and Remote Control, choose a workstream by choosing its directory. No launcher or environment variables are needed. This decision replaces the earlier plan to give each workstream its own configuration directory and launch it with `CLAUDE_CONFIG_DIR` and `CODEX_HOME`.
+- Do not separate login or memory by workstream. All directories share one login, including settings related to the login method and the list of trusted directories. Each tool continues to store memory as it normally does. Bedrock support is not required.
+- The user layer (`~/.claude`, `~/.claude.json`, `~/.codex`, and `~/.agents`) holds only login, memory, and settings that must live at the user level. Other content there loads in every directory, so `minion workstream update` lists any rules, skills, hooks, permissions, enabled plugins, or MCP servers it finds.
+- Use `minion workstream new|update|whoami`. Remove `run` and `use`. update writes the differences between the core layer and the workstream into the workstream directory: `AGENTS.override.md` for Codex to read (with all imports expanded), `.claude/settings.json` (merging core and workstream settings, with workstream settings taking precedence), `.mcp.json`, `.codex/config.toml` (copying `codex-config.toml` as written, then adding stdio and HTTP servers from `mcp.json`), and skill links. Run update after changing a workstream or updating the core layer.
+- Claude Code reads rules through imports. The workstream's `CLAUDE.md` contains `@AGENTS.md`, and the first line of `AGENTS.md` imports the core layer. The core layer is outside the directory, so you must approve loading it once when you first start Claude Code from the terminal in each workstream directory. Until then, the desktop app and `claude -p` will not load the core rules. Providing only `AGENTS.md` does not work: when Claude Code reads `AGENTS.md` directly, it does not show an approval dialog for imports outside the directory, so the core rules never load.
+- update sets `enabledMcpjsonServers` in `.claude/settings.json` to preapprove the MCP servers it writes. This takes effect once the directory is trusted.
+- Print override notices in the terminal when update runs. This replaces the 2026-12-17 decision to print them at minion startup, because the new approach has no separate startup step.
+- `minion workstream new` and `update` only list the rules, skills, subagents, commands, hooks, permissions, enabled plugins, and MCP servers in the user layer. minion does not modify the user layer or migrate it automatically. To migrate, follow "Moving your existing setup into a workstream" in README.md manually, or ask an agent to follow it. Automatic migration would need to handle symlinks, frontmatter, relative imports, the directory layout used by `npx skills`, and files written back by running sessions. That code would be hard to review, and mistakes would be costly. This replaces the automatic migration plan from earlier the same day. Do not write a skill to guide migration for now. Keep the system simple and manageable. Before update overwrites generated files that were edited manually, it backs them up to `~/Downloads/minion-backup-<date>-<time>/`.
+- Codex loads `.codex/config.toml` only from trusted directories. If a directory is not a git repo, Codex may not ask to trust it. Use `/permissions` to trust the directory in that case. This has not been tested yet.
+- For now, there is no guarantee that a session started in a repo inside a workstream loads all configuration. Claude Code loads the workstream's rules and MCP servers, but its skill search stops at the repo's git root, and it does not load the workstream's settings. By default, Codex reads configuration from either the repo or the workstream, not both.
+- Cloud sessions are not supported for now.
+- Put the user guide in README.md, in English for readers without a technical background. Keep README.html out of the repo for now. Put manual migration instructions in "Moving your existing setup into a workstream" in README.md.
+- Do not create a git repo for a workstream by default. Create one only when the user runs `minion workstream new <name> --git`.
+- install.sh does not create a workstream or modify `~/.claude` or `~/.codex`. After installation, prompt the user to run `minion workstream new`. This replaces the earlier plan to create the first workstream in minion init. It was later replaced by the installation decision on 2026-12-21.
+- Do not switch workstreams after a session starts. To switch, end the current session and use `/handoff` to hand over the work, then start a new session in another directory. `/handoff` uses the handoff skill from mattpocock/skills, installed by install.sh.
+- MCP servers often contain tokens, so the workstream's `mcp.json`, `codex-config.toml`, and the configuration generated by update are readable only by the user. Also add `mcp.json` and `codex-config.toml` to `.gitignore`.
+- A workstream cannot be named `core` or `none`. These names are already used in the output of `minion workstream whoami`.
+- User-layer subagents (`~/.claude/agents`) and commands (`~/.claude/commands`) also belong in their respective workstreams. update links the workstream's `agents/` and `commands/` to `.claude/agents/` and `.claude/commands/`, respectively.
 
 ## 2026-12-21
 
-- `minion workstream sync` 改名为 `minion workstream update`，用用户更容易理解的词。
-- 覆盖标记从“覆盖第 N 条”改成 `overrides rule N`，让代码统一用英文。
-- install.sh 在同一次确认里创建第一个 workstream `personal`。新用户只需 clone、安装、进入目录、启动 agent。这条取代 2026-12-20 的“install.sh 不创建 workstream”。
-- README.md 用英文写给没有技术背景的读者，先用最少的步骤让人跑起来；命令逐条给出，可以直接粘贴。
-- `mcp.json` 里的 MCP server 名称如果含有英文字母、数字、`_`、`-` 以外的字符，只写给 Claude Code，不写给 Codex，并打印原因。
-- `codex-config.toml` 也不进 git，因为其中的 MCP server 可能含有 token；与 `mcp.json` 一样，文件设为只有用户自己能读。
+- Rename `minion workstream sync` to `minion workstream update` to use a term users understand more easily.
+- Change the override marker from the earlier Chinese phrase to `overrides rule N` so the code uses English consistently.
+- install.sh creates the first workstream, `personal`, as part of the same confirmation. New users only need to clone, install, enter the directory, and start an agent. This replaces the 2026-12-20 decision that install.sh does not create a workstream.
+- Write README.md in English for readers without a technical background. Start with the fewest steps needed to get going. Give commands one at a time, ready to paste.
+- If an MCP server name in `mcp.json` contains characters other than English letters, digits, `_`, or `-`, write it only to Claude Code's configuration. Omit it from Codex's configuration and print the reason.
+- Keep `codex-config.toml` out of git too, because its MCP servers may contain tokens. Make the file readable only by the user, just like `mcp.json`.
