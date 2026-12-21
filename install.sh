@@ -95,6 +95,11 @@ elif [ -e "$link" ] || [ -L "$link" ]; then  # replace the existing minion and k
   plan+=("$(short "$link")|replace it with a link to bin/minion; keep the current one ($was) as $(short "$backup")")
 else plan+=("$(short "$link")|a link to bin/minion, so you can run minion from any directory"); fi
 [ -d "$home/workstreams" ] || plan+=("$(short "$home")/workstreams/|stores your private workstreams")
+# A first workstream, so a session can start right after installing.
+first=''
+if ! ls "$home"/workstreams/*/AGENTS.md > /dev/null 2>&1; then
+  first=personal; plan+=("$(short "$home")/workstreams/$first/|your first workstream; start Claude Code or Codex there")
+fi
 
 profile() {  # the shell startup file that sets PATH
   case "$(basename "${SHELL:-sh}")" in
@@ -119,10 +124,16 @@ summary() {
   if [ -n "$brew" ] && ! PATH=$orig_path command -v brew > /dev/null 2>&1; then
     echo "  next: add Homebrew and its tools to PATH by adding this line to $(short "$(profile)"): eval \"\$($brew shellenv)\""
   fi
+  if [ -n "$first" ]; then
+    echo "  next: start a session: cd $(short "$home")/workstreams/$first && claude   (or codex)"
+  else
+    echo "  next: update your workstreams: minion workstream update"
+  fi
 }
 
 if [ ${#plan[@]} -eq 0 ]; then
   echo "Everything is already installed."
+  if [ "$dry" = 0 ]; then "$minion" skills link; fi   # let sessions in the core folder load its skills through these links
   summary
   exit 0
 fi
@@ -191,8 +202,10 @@ if [ ${#tools[@]} -gt 0 ]; then
   for x in "${tools[@]}"; do newly+=("$x $(version "$x")"); done
 fi
 skills_ok || "$minion" skills install
+"$minion" skills link
 if [ -n "$backup" ]; then mv "$link" "$backup"; fi
 if [ ! -L "$link" ]; then mkdir -p "$bindir"; ln -s "$minion" "$link"; fi
 MINION_HOME=$home "$minion" init > /dev/null
+if [ -n "$first" ]; then MINION_HOME=$home "$minion" workstream new "$first" || die "could not create the workstream $first; see the messages above"; fi
 echo
 summary

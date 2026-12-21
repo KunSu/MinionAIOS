@@ -4,7 +4,8 @@
 # Run: bash tests/test_install.sh
 set -u
 src="$(cd "$(dirname "$0")/.." && pwd)"
-work=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/install-test.XXXXXX")" && pwd -P)
+# A failed mktemp must stop the test: an empty $work would point the cleanup at the current directory.
+work=$(mktemp -d "${TMPDIR:-/tmp}/install-test.XXXXXX") && [ -n "$work" ] && work=$(cd "$work" && pwd -P) || { echo "cannot create a temporary directory"; exit 1; }
 trap 'rm -rf "$work"' EXIT
 fails=0
 fail() { echo "FAIL $1"; fails=$((fails + 1)); }
@@ -12,13 +13,13 @@ fail() { echo "FAIL $1"; fails=$((fails + 1)); }
 mkdir -p "$work/src/s"
 printf -- '---\nname: s\n---\n' > "$work/src/s/SKILL.md"
 git -C "$work/src" init -q && git -C "$work/src" add -A && git -C "$work/src" -c user.name=t -c user.email=t@t commit -qm x
-sys_tools="bash sh env git awk sed grep cmp mkdir ln readlink dirname basename cat wc tr sort uname mktemp rm mv cp chmod find ls head tail touch sleep comm true date id"
+sys_tools="bash sh env git awk sed grep cmp mkdir rmdir ln readlink dirname basename cat wc tr sort uname mktemp rm mv cp chmod find ls head tail touch sleep comm true date id"
 [ "$(uname)" = Darwin ] && sys_tools="$sys_tools xcode-select"
 
 # fresh <name>: create a repo copy, home and PATH for one case; set $case, $path and $log.
 fresh() {
   case="$work/$1"; mkdir -p "$case/core/bin" "$case/core/skills" "$case/path"
-  cp "$src/install.sh" "$case/core/" && cp "$src/bin/minion" "$case/core/bin/"
+  cp "$src/install.sh" "$case/core/" && cp "$src/bin/minion" "$case/core/bin/" && cp -R "$src/lib" "$case/core/"
   printf '%s  %s  s\n' "$work/src" "$(git -C "$work/src" rev-parse HEAD)" > "$case/core/skills/third-party.lock"
   for t in $sys_tools; do ln -s "$(type -P "$t")" "$case/path/$t"; done   # type -P finds the executable file rather than a builtin
   path="$case/path"; log="$case/log"; : > "$log"
@@ -38,8 +39,19 @@ out=$(run --yes) || fail "present exited with a nonzero status: $out"
 case "$out" in *"MinionAIOS is installed."*"already installed:"*"jq 1.7.1, gitleaks 8.28.0, shellcheck 0.11.0"*) ;; *) fail "present-summary: $out" ;; esac
 case "$out" in *"skills:            1 in "*) ;; *) fail "present-skills: $out" ;; esac
 case "$out" in *"next: add "*"to PATH"*) ;; *) fail "present-path-hint: $out" ;; esac
+case "$out" in *"next: start a session: cd "*"workstreams/personal && claude"*) ;; *) fail "present-workstream-hint: $out" ;; esac
+[ -f "$case/home/workstreams/personal/AGENTS.md" ] || fail "present-first-workstream"
 [ "$(readlink "$case/bin/minion")" = "$case/core/bin/minion" ] && [ -d "$case/home/workstreams" ] && [ -f "$case/core/skills/third-party/s/SKILL.md" ] || fail "present-installed"
+[ "$(readlink "$case/core/.claude/skills/s")" = "$case/core/skills/third-party/s" ] && [ "$(readlink "$case/core/.agents/skills/s")" = "$case/core/skills/third-party/s" ] || fail "present-core-links"
+rm -rf "$case/core/.claude/skills"
+out=$(run --dry-run); case "$out" in "Everything is already installed."*) ;; *) fail "rerun-dry-run: $out" ;; esac
+[ ! -e "$case/core/.claude/skills" ] || fail "rerun-dry-run: made links"
 out=$(run --yes); case "$out" in "Everything is already installed."*) ;; *) fail "rerun: $out" ;; esac
+[ "$(readlink "$case/core/.claude/skills/s")" = "$case/core/skills/third-party/s" ] || fail "rerun-core-links: $out"
+mkdir -p "$case/home/workstreams/w" && echo x > "$case/home/workstreams/w/AGENTS.md"
+out=$(run --yes); case "$out" in *"next: update your workstreams: minion workstream update"*) ;; *) fail "sync-hint: $out" ;; esac
+case "$out" in *"create your first workstream"*) fail "sync-hint: still suggests a first workstream" ;; esac
+rm -rf "$case/home/workstreams/w"
 rm -rf "$case/core/skills/third-party/s"
 out=$(run --yes); [ -f "$case/core/skills/third-party/s/SKILL.md" ] || fail "missing-skill-not-restored: $out"
 rm "$case/bin/minion" && echo other > "$case/bin/minion"

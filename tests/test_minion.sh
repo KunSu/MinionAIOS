@@ -2,7 +2,8 @@
 # Tests for bin/minion. Run: bash tests/test_minion.sh
 set -u
 src="$(cd "$(dirname "$0")/.." && pwd)"
-work=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/minion-test.XXXXXX")" && pwd -P)
+# A failed mktemp must stop the test: an empty $work would point the cleanup at the current directory.
+work=$(mktemp -d "${TMPDIR:-/tmp}/minion-test.XXXXXX") && [ -n "$work" ] && work=$(cd "$work" && pwd -P) || { echo "cannot create a temporary directory"; exit 1; }
 trap 'rm -rf "$work"' EXIT
 fails=0
 fail() { echo "FAIL $1"; fails=$((fails + 1)); }
@@ -10,7 +11,7 @@ commit() { git -C "$1" add -A && git -C "$1" -c user.name=t -c user.email=t@t co
 
 # Copy the repo and use a lock pointing to two local source repos.
 mkdir -p "$work/core/bin" "$work/core/skills"
-cp "$src/bin/minion" "$work/core/bin/"
+cp "$src/bin/minion" "$work/core/bin/"; cp -R "$src/lib" "$work/core/"
 minion="$work/core/bin/minion"
 mkdir -p "$work/a/skills/one" "$work/a/skills/two" "$work/a/skills/drop" "$work/a/misc/three"
 for s in one two drop; do printf -- '---\nname: %s\n---\n' "$s" > "$work/a/skills/$s/SKILL.md"; done
@@ -41,6 +42,19 @@ tp="$work/core/skills/third-party"
 [ ! -e "$tp/b/.git" ] || fail "no-git-dir"
 grep -qx "one $work/a $a1" "$tp/.sources" || fail "sources-recorded"
 cmp -s "$work/core/skills/third-party.lock" "$tp/.lock" || fail "lock-recorded"
+# The core folder links each installed skill into .claude/skills and .agents/skills.
+[ "$(readlink "$work/core/.claude/skills/one")" = "$tp/one" ] && [ "$(readlink "$work/core/.agents/skills/b")" = "$tp/b" ] || fail "install-core-links"
+# A link that cannot be made does not undo the install, and leaves no lock behind; skills link retries it.
+rm -rf "$work/core/.claude/skills" && echo file > "$work/core/.claude/skills"
+out=$("$minion" skills install 2>&1) || fail "link-failure-fails-install: $out"
+case "$out" in *"minion skills link"*) ;; *) fail "link-failure-note: $out" ;; esac
+[ ! -e "$work/core/.minion-lock" ] || fail "link-failure-left-a-lock"
+rm "$work/core/.claude/skills"; "$minion" skills link && [ "$(readlink "$work/core/.claude/skills/one")" = "$tp/one" ] || fail "skills-link"
+# A stale link that cannot be removed (read-only folder) is reported the same way.
+ln -s /nowhere "$work/core/.claude/skills/stale"; chmod 555 "$work/core/.claude/skills"
+out=$("$minion" skills install 2>&1); rc=$?; chmod 755 "$work/core/.claude/skills"
+[ "$rc" = 0 ] && case "$out" in *"cannot remove"*"minion skills link"*) true ;; *) false ;; esac || fail "stale-link-failure: $rc $out"
+rm "$work/core/.claude/skills/stale"
 
 # A failed fetch leaves installed skills unchanged.
 lockfile 0000000000000000000000000000000000000000 "$b1"

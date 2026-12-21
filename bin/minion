@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # minion: the MinionAIOS command.
-#   minion init              create ~/.minion/workstreams/ (safe to run again; keeps existing contents)
-#   minion skills install    install the third-party skills pinned in skills/third-party.lock
-#   minion skills update     update each source in the lock to its latest commit, then install
+#   minion init                        create ~/.minion/workstreams/ (safe to run again; keeps existing contents)
+#   minion skills install              install the third-party skills pinned in skills/third-party.lock
+#   minion skills update               update each source in the lock to its latest commit, then install
+#   minion skills link                 create links to core skills in the core's .claude/skills and .agents/skills
+#   minion workstream new [<name>]     create a workstream folder (add --git to make it a git repo)
+#   minion workstream update [<name>]    write the core and workstream into the workstream folder (all workstreams
+#                                      if no name is given); run after changing a workstream or the core
+#   minion workstream whoami           show which workstream this session or folder belongs to
 # MINION_HOME overrides ~/.minion.
 set -eu
 
@@ -20,6 +25,7 @@ dest="$root/skills/third-party"
 new="$dest.new"   # prepare the next installation here, beside $dest
 home=${MINION_HOME:-$HOME/.minion}
 tmp=''
+. "$root/lib/workstream.sh"
 
 cmd_init() {
   if [ -d "$home/workstreams" ]; then
@@ -108,6 +114,11 @@ cmd_install() {
   fi
   rm -rf "$dest.old"
   echo "installed $n skills from $m sources in $dest"
+  # Link the core skills for sessions in the core folder. A failure here keeps the installed skills (so
+  # skills update does not roll back the lock); the subshell's trap removes the core lock.
+  if ! ( trap 'if [ -n "$ws_lockdir" ]; then rmdir "$ws_lockdir" 2> /dev/null; fi' EXIT; ws_link_core ); then
+    echo "minion: the skills are installed, but linking them into the core folder failed; fix the problem above, then run: minion skills link" >&2
+  fi
 }
 
 cmd_update() {
@@ -139,11 +150,13 @@ EOF
 
 case "${1:-}" in
   init) cmd_init ;;
+  workstream) shift; ws_main "$@" ;;
   skills)
     case "${2:-}" in
       install) cmd_install ;;
       update) cmd_update ;;
-      *) die "usage: minion skills install|update" ;;
+      link) ws_tmp; ws_link_core ;;
+      *) die "usage: minion skills install|update|link" ;;
     esac ;;
-  *) sed -n '2,6s/^# \{0,1\}//p' "$self"; [ -z "${1:-}" ] || exit 2 ;;
+  *) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$self"; [ -z "${1:-}" ] || exit 2 ;;
 esac

@@ -4,3 +4,8 @@ tmp/
 skills/third-party/
 skills/third-party.new/
 skills/third-party.old/
+.claude/skills/
+.claude/agents/
+.claude/commands/
+.agents/skills/
+.minion-lock/
