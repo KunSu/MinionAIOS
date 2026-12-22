@@ -73,7 +73,7 @@ echo older > "$case/bin/minion.backup-20260101-000000"
 run --yes > /dev/null || fail "foreign-link exited non-zero"
 [ "$(cat "$case/bin/minion.backup-20260101-000000")" = older ] || fail "foreign-link: older backup overwritten"
 [ "$(readlink "$case/bin/minion.backup-20260101-000000-2")" = /some/other/minion ] || fail "foreign-link: not kept as -2"
-ls -la "$case/bin" | grep -q -- '-> /some/other/minion' || fail "foreign-link: old link not kept"
+find "$case/bin" -type l -lname /some/other/minion | grep -q . || fail "foreign-link: old link not kept"
 [ "$(readlink "$case/bin/minion")" = "$case/core/bin/minion" ] || fail "foreign-link: not replaced"
 rm -f "$case/bin/minion" "$case/bin"/minion.backup-*
 run < /dev/null > /dev/null && fail "no-tty: accepted"
@@ -83,7 +83,7 @@ ln -s "$case/core" "$case/core-link"
 PATH="$path" MINION_HOME="$case/home" MINION_BIN="$case/bin" MINION_BREW_PATHS='' bash "$case/core/install.sh" --yes > /dev/null 2>&1
 out=$(PATH="$path" MINION_HOME="$case/home" MINION_BIN="$case/bin" MINION_BREW_PATHS='' bash "$case/core-link/install.sh" --yes 2>&1) || fail "symlinked-repo: $out"
 case "$out" in "Everything is already installed."*) ;; *) fail "symlinked-repo: not recognized as installed: $out" ;; esac
-! ls "$case/bin" | grep -q backup || fail "symlinked-repo: made a backup"
+find "$case/bin" -name '*backup*' | grep -q . && fail "symlinked-repo: made a backup"
 
 # 2. Tools missing, Homebrew present: run brew install once without asking for a password.
 fresh brew; stub jq 'echo jq-1.7.1'

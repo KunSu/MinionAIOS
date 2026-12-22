@@ -59,3 +59,8 @@ This file records decisions that have been discussed and settled. Check it befor
 - Draw the layers from top to bottom as Human; Application UI / CLI; MinionAIOS + Workstreams; Agents Harness: Claude/Codex/Gemini; Model. Show Gemini as a future harness because it is not supported yet.
 - Draw Claude Code as a terracotta block, Codex as a gradient cloud, Gemini as a water drop, and minion as a white dome cart. Use original drawings that evoke each product without copying its logo.
 - Embed National Park, Young Serif and Red Hat Mono under the SIL Open Font License 1.1, with credits in the file. Embedded fonts let the guide keep its typefaces without network requests.
+
+## 2026-12-22
+
+- Keep `minion check` scoped to the MinionAIOS repo, excluding workstreams and their projects: run gitleaks over the repo's git history, check that `CLAUDE.md` contains the line `@AGENTS.md`, run shellcheck on tracked shell scripts, report an error for every git-tracked `.py` file, exit non-zero if any check fails, and name the install command for any missing tool. This keeps the core checks independent of the projects people use with MinionAIOS and tells users how to install missing tools.
+- Run shellcheck at severity `warning`, so errors and warnings fail the check and style notes do not. Add a `# shellcheck disable=` comment with the reason on lines that intentionally show a literal `~` to the user, use a case pattern as a glob, or use variables that `bin/minion` sets before sourcing `lib/workstream.sh`, so each exception is explained in the code.

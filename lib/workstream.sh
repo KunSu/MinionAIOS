@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Workstream commands. bin/minion loads this file and defines root, home and die.
 #
 # A workstream is a folder: ~/.minion/workstreams/<name>/. Claude Code and Codex read rules, skills,
@@ -21,6 +22,7 @@
 # loads in every folder. new and update list its items; minion never changes the user layer.
 # To move items into a workstream, ask an agent; see "Moving your existing setup into a workstream" in README.md.
 
+# shellcheck disable=SC2154 # bin/minion sets home before it sources this file
 ws_root="$home/workstreams"
 
 ws_usage() {
@@ -43,6 +45,7 @@ ws_list() {
   done
 }
 ws_phys() { (cd "$1" && pwd -P); }
+# shellcheck disable=SC2088 # a literal ~ on purpose: shown to the user, or matched in a link target
 ws_tilde() { case "$1" in "$HOME"/*) echo "~/${1#"$HOME"/}" ;; *) echo "$1" ;; esac; }
 # An @import path as Claude Code reads it: ~ for $HOME, and a space written as "\ ".
 ws_import() { ws_tilde "$1" | sed 's/ /\\ /g'; }
@@ -156,9 +159,11 @@ ws_flatten() {
 ws_import_file() {
   local target p
   target=$(printf '%s' "$2" | sed 's/\\ / /g')
+  # shellcheck disable=SC2088 # a literal ~ on purpose: shown to the user, or matched in a link target
   case "$target" in '~/'*) target="$HOME/${target#'~/'}" ;; /*) ;; *) target="$1/$target" ;; esac
   if [ "$3" -ge 4 ] || [ ! -f "$target" ]; then return 1; fi
   p="$(ws_phys "$(dirname "$target")")/$(basename "$target")"
+  # shellcheck disable=SC2154 # bin/minion sets root before it sources this file
   if [ "$4" = 1 ] && [ "$p" = "$root/AGENTS.md" ]; then return 0; fi
   if grep -qxF -- "$p" "$tmp/seen" 2> /dev/null; then return 0; fi
   printf '%s\n' "$p" >> "$tmp/seen"
@@ -367,6 +372,7 @@ ws_core_check() {
     *) echo "minion: $(ws_tilde "$1/AGENTS.md") does not start with an import of the core; sessions there get no core rules" >&2; return 0 ;;
   esac
   target=$(printf '%s' "${first#@}" | sed 's/\\ / /g')
+  # shellcheck disable=SC2088 # a literal ~ on purpose: shown to the user, or matched in a link target
   case "$target" in '~/'*) target="$HOME/${target#'~/'}" ;; /*) ;; *) target="$1/$target" ;; esac
   if [ ! -f "$target" ]; then
     echo "minion: $(ws_tilde "$1/AGENTS.md") imports $(ws_tilde "$target"), which does not exist; sessions there get no core rules" >&2

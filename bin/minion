@@ -8,6 +8,8 @@
 #   minion workstream update [<name>]    write the core and workstream into the workstream folder (all workstreams
 #                                      if no name is given); run after changing a workstream or the core
 #   minion workstream whoami           show which workstream this session or folder belongs to
+#   minion check                       check MinionAIOS: gitleaks, CLAUDE.md imports AGENTS.md, shellcheck,
+#                                      and no git-tracked .py files
 # MINION_HOME overrides ~/.minion.
 set -eu
 
@@ -50,6 +52,7 @@ selected() {
     [ -n "$dir" ] || dir=.
     keep=0
     for p in "$@"; do
+      # shellcheck disable=SC2254 # a pattern is a glob on purpose
       case "$p" in
         '!'*) case "$dir" in ${p#!}) keep=0 ;; esac ;;
         *) case "$dir" in $p) keep=1 ;; esac ;;
@@ -89,6 +92,7 @@ cmd_install() {
     selected "$co" "$@" > "$tmp/picked"
     for p in "$@"; do  # a pattern with no matches means a typo or a skill removed upstream
       case "$p" in '!'*) continue ;; esac
+      # shellcheck disable=SC2254 # a pattern is a glob on purpose
       while IFS= read -r dir; do case "$dir" in $p) continue 2 ;; esac; done < "$tmp/picked"
       die "$repo: $p matches no skills at $commit"
     done
@@ -116,6 +120,7 @@ cmd_install() {
   echo "installed $n skills from $m sources in $dest"
   # Link the core skills for sessions in the core folder. A failure here keeps the installed skills (so
   # skills update does not roll back the lock); the subshell's trap removes the core lock.
+  # shellcheck disable=SC2154 # lib/workstream.sh sets ws_lockdir
   if ! ( trap 'if [ -n "$ws_lockdir" ]; then rmdir "$ws_lockdir" 2> /dev/null; fi' EXIT; ws_link_core ); then
     echo "minion: the skills are installed, but linking them into the core folder failed; fix the problem above, then run: minion skills link" >&2
   fi
@@ -148,8 +153,59 @@ EOF
   echo "review the changes with: git -C $(printf '%q' "$root") diff skills/third-party.lock"
 }
 
+# check: the core's checks on this repo only (not on workstreams or projects). Exit 1 if any fails.
+cmd_check() {
+  local bad=0 f rc
+  pass() { echo "ok    $1"; }
+  flunk() { echo "FAIL  $1"; bad=1; }
+  git -C "$root" rev-parse --git-dir > /dev/null 2>&1 || die "$root is not a git repo"
+  ws_tmp
+  if ! command -v gitleaks > /dev/null 2>&1; then
+    flunk "gitleaks is not installed; install it with: brew install gitleaks"
+  else
+    # Exit code 3 means leaks; any other failure is gitleaks itself failing (for example, a version without "git").
+    rc=0; gitleaks git "$root" --no-banner --redact --exit-code 3 > "$tmp/out" 2>&1 || rc=$?
+    case "$rc" in
+      0) pass "gitleaks found no leaks" ;;
+      3) flunk "gitleaks found leaks:"; sed 's/^/      /' "$tmp/out" ;;
+      *) flunk "gitleaks failed to run (exit $rc):"; sed 's/^/      /' "$tmp/out" ;;
+    esac
+  fi
+  if grep -qxF '@AGENTS.md' "$root/CLAUDE.md" 2> /dev/null; then
+    pass "CLAUDE.md imports AGENTS.md"
+  else
+    flunk "CLAUDE.md must contain the line @AGENTS.md"
+  fi
+  # Shell scripts: tracked files ending in .sh or starting with a sh or bash shebang. Names stay NUL-separated:
+  # plain ls-files output quotes names with spaces, quotes or non-ASCII, and those would be skipped.
+  git -C "$root" ls-files -z | while IFS= read -r -d '' f; do
+    [ -f "$root/$f" ] || continue
+    case "$f" in
+      *.sh) printf '%s\0' "$f" ;;
+      *) if head -n 1 "$root/$f" | grep -qE '^#!.*[/ ](ba)?sh([[:space:]]|$)'; then printf '%s\0' "$f"; fi ;;
+    esac
+  done > "$tmp/sh"
+  if ! command -v shellcheck > /dev/null 2>&1; then
+    flunk "shellcheck is not installed; install it with: brew install shellcheck"
+  elif [ ! -s "$tmp/sh" ]; then
+    pass "shellcheck: no shell scripts"
+  elif (cd "$root" && xargs -0 shellcheck -S warning -- < "$tmp/sh") > "$tmp/out" 2>&1; then
+    pass "shellcheck found no warnings"
+  else
+    flunk "shellcheck found warnings:"; sed 's/^/      /' "$tmp/out"
+  fi
+  git -C "$root" ls-files -z -- '*.py' | tr '\0' '\n' > "$tmp/py"
+  if [ -s "$tmp/py" ]; then
+    flunk "Python files are tracked; harness scripts are shell (AGENTS.md rule 4):"; sed 's/^/      /' "$tmp/py"
+  else
+    pass "no Python files are tracked"
+  fi
+  [ "$bad" = 0 ] || exit 1
+}
+
 case "${1:-}" in
   init) cmd_init ;;
+  check) cmd_check ;;
   workstream) shift; ws_main "$@" ;;
   skills)
     case "${2:-}" in

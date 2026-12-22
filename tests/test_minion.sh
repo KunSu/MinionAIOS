@@ -115,4 +115,52 @@ rm -rf "$tp"
 rm -rf "$tp"
 (cd / && "$work/rel" skills install > /dev/null) && [ -f "$tp/one/SKILL.md" ] || fail "symlinked-relative"
 
+# check: runs gitleaks, the CLAUDE.md import, shellcheck and the .py rule on this repo only. Fake tools record their arguments.
+chk="$work/chk"; mkdir -p "$chk/bin" "$chk/tools" "$work/fake" "$work/fake-gl"
+cp "$src/bin/minion" "$chk/bin/"; cp -R "$src/lib" "$chk/"
+printf '@AGENTS.md\n' > "$chk/CLAUDE.md"; printf 'x\n' > "$chk/notes.txt"
+printf 'echo hi\n' > "$chk/tools/a.sh"; printf '#!/usr/bin/env bash\necho hi\n' > "$chk/tools/run"
+# Names that plain ls-files output would quote: a space, a quote and non-ASCII.
+printf 'echo hi\n' > "$chk/tools/my \"q\" 名.sh"
+git -C "$chk" init -q && commit "$chk"
+printf '#!/bin/sh\necho "$@" > "%s/gl.args"\ncase "${GL_RC:-0}" in 0) ;; 3) echo "leak in x"; exit 3 ;; *) echo "gitleaks broke"; exit "$GL_RC" ;; esac\n' "$work" > "$work/fake/gitleaks"
+printf '#!/bin/sh\nfor a in "$@"; do echo "$a"; case "$a" in -*|warning) ;; *) [ -f "$a" ] || exit 9 ;; esac; done > "%s/sc.args"\n[ "${SC_RC:-0}" = 0 ] || { echo "SC2086 in run"; exit 1; }\n' "$work" > "$work/fake/shellcheck"
+chmod +x "$work/fake/gitleaks" "$work/fake/shellcheck"; cp "$work/fake/gitleaks" "$work/fake-gl/"
+cpath="$work/fake:/usr/bin:/bin"
+# Run from another folder: shellcheck gets paths relative to the repo, so check must run it there.
+out=$(cd / && PATH="$cpath" "$chk/bin/minion" check 2>&1) || fail "check-pass: $out"
+[ "$(echo "$out" | grep -c '^ok ')" = 4 ] || fail "check-pass-lines: $out"
+grep -q "^git $chk " "$work/gl.args" || fail "check-gitleaks-args: $(cat "$work/gl.args")"
+for f in bin/minion tools/a.sh tools/run 'tools/my "q" 名.sh'; do grep -qx "$f" "$work/sc.args" || fail "check-shell-file $f: $(tr '\n' ' ' < "$work/sc.args")"; done
+grep -qx notes.txt "$work/sc.args" && fail "check-not-shell: notes.txt given to shellcheck"
+grep -qx -- '-S' "$work/sc.args" && grep -qx warning "$work/sc.args" || fail "check-severity: $(tr '\n' ' ' < "$work/sc.args")"
+out=$(GL_RC=3 PATH="$cpath" "$chk/bin/minion" check 2>&1) && fail "check-leak: accepted"
+case "$out" in *"FAIL  gitleaks found leaks"*"leak in x"*) ;; *) fail "check-leak-output: $out" ;; esac
+grep -q -- '--exit-code 3' "$work/gl.args" || fail "check-gitleaks-exit-code: $(cat "$work/gl.args")"
+out=$(GL_RC=1 PATH="$cpath" "$chk/bin/minion" check 2>&1) && fail "check-gitleaks-broken: accepted"
+case "$out" in *"FAIL  gitleaks failed to run (exit 1)"*"gitleaks broke"*) ;; *) fail "check-gitleaks-broken-output: $out" ;; esac
+mkdir -p "$work/fake-sc"; cp "$work/fake/shellcheck" "$work/fake-sc/"
+out=$(PATH="$work/fake-sc:/usr/bin:/bin" "$chk/bin/minion" check 2>&1) && fail "check-no-gitleaks: accepted"
+case "$out" in *"brew install gitleaks"*) ;; *) fail "check-no-gitleaks-hint: $out" ;; esac
+out=$(SC_RC=1 PATH="$cpath" "$chk/bin/minion" check 2>&1) && fail "check-shellcheck: accepted"
+case "$out" in *"FAIL  shellcheck found warnings"*"SC2086 in run"*) ;; *) fail "check-shellcheck-output: $out" ;; esac
+out=$(PATH="$work/fake-gl:/usr/bin:/bin" "$chk/bin/minion" check 2>&1) && fail "check-no-shellcheck: accepted"
+case "$out" in *"brew install shellcheck"*) ;; *) fail "check-no-shellcheck-hint: $out" ;; esac
+# Only Python files the repo tracks fail; an untracked one (for example in a gitignored folder) does not.
+printf 'x\n' > "$chk/loose.py"
+out=$(PATH="$cpath" "$chk/bin/minion" check 2>&1) || fail "check-untracked-py: $out"
+mkdir -p "$chk/deep"; printf 'x\n' > "$chk/deep/tool.py"; printf 'x\n' > "$chk/deep/名.py"; git -C "$chk" add deep
+out=$(PATH="$cpath" "$chk/bin/minion" check 2>&1) && fail "check-tracked-py: accepted"
+case "$out" in *"FAIL  Python files are tracked"*"deep/tool.py"*"deep/名.py"*) ;; *) fail "check-tracked-py-output: $out" ;; esac
+git -C "$chk" rm -rq --cached deep; rm -rf "$chk/deep" "$chk/loose.py"
+for bad in 'see AGENTS.md' 'see @AGENTS.md here'; do
+  printf '%s\n' "$bad" > "$chk/CLAUDE.md"
+  out=$(PATH="$cpath" "$chk/bin/minion" check 2>&1) && fail "check-claude-md ($bad): accepted"
+  case "$out" in *"FAIL  CLAUDE.md must contain the line @AGENTS.md"*) ;; *) fail "check-claude-md-output ($bad): $out" ;; esac
+done
+printf '@AGENTS.md\n' > "$chk/CLAUDE.md"
+rm -rf "$chk/.git"
+out=$(PATH="$cpath" "$chk/bin/minion" check 2>&1) && fail "check-not-git: accepted"
+case "$out" in *"is not a git repo"*) ;; *) fail "check-not-git-output: $out" ;; esac
+
 [ "$fails" -eq 0 ] && echo "ok" || { echo "failed tests: $fails"; exit 1; }

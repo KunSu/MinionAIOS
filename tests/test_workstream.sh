@@ -25,7 +25,7 @@ unset CLAUDE_CONFIG_DIR CODEX_HOME MINION_WORKSTREAM MINION_PICK_STDIN
 export HOME="$work/home" MINION_HOME="$work/home/.minion"
 mkdir -p "$HOME/Downloads" "$HOME/elsewhere"
 minion="$core/bin/minion"; ws="$MINION_HOME/workstreams"; w="$ws/work"; imp=$(esc "$core/AGENTS.md")
-cd "$HOME/elsewhere"
+cd "$HOME/elsewhere" || exit 1
 
 # new: create editable files, run update, validate names and initialize git only when requested.
 "$minion" workstream new work 2> "$work/new.err" || fail "new exited non-zero: $(cat "$work/new.err")"
@@ -232,10 +232,12 @@ ln -s "$HOME/dotfiles/claude.json" "$HOME/.claude.json"
 echo 'CODEX-RULE' > "$HOME/.codex/AGENTS.md"; echo 'CODEX-OVERRIDE' > "$HOME/.codex/AGENTS.override.md"; printf '[mcp_servers.cx]\ncommand = "c"\n' > "$HOME/.codex/config.toml"
 "$minion" workstream update work 2> "$work/update.err"
 has user-layer-howto "To move them into a workstream, ask your agent; see \"Moving your existing setup into a workstream\" in $core/README.md" "$work/update.err"
+# shellcheck disable=SC2088 # minion prints these paths with a literal ~
 for k in '~/.claude/CLAUDE.md' '~/.claude/rules/r.md' '~/.claude/rules/sub/n.md' '~/.claude/skills/ (3)' '~/.agents/skills/ (2)' 'subagents         ~/.claude/agents/ (1)' 'commands          ~/.claude/commands/ (1)' 'hooks' 'permissions' '~/.claude/settings.json: p@m' '~/.claude.json: user-srv' '~/.codex/AGENTS.override.md' '~/.codex/config.toml: cx'; do
   has "user-layer: $k" "$k" "$work/update.err"
 done
 ! grep -q 'off@m\|apiKeyHelper\|BEDROCK' "$work/update.err" || fail "user-layer: login settings listed"
+# shellcheck disable=SC2088 # minion prints these paths with a literal ~
 ! grep -q '~/.codex/AGENTS.md' "$work/update.err" || fail "user-layer: listed the AGENTS.md that AGENTS.override.md hides"
 mkdir -p "$work/cxhome" && echo X > "$work/cxhome/AGENTS.md"
 CODEX_HOME="$work/cxhome" "$minion" workstream update work 2> "$work/update.err"
