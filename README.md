@@ -16,6 +16,8 @@ bash ~/MinionAIOS/install.sh
 
 The installer asks once, may ask for your password, and creates your first workstream, `personal`. If it prints a PATH line, add it to the named file and reopen Terminal.
 
+For users, please open the [visual guide](docs/README.html) at `~/MinionAIOS/docs/README.html` in your browser.
+
 ## Use
 
 ```sh
