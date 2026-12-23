@@ -126,7 +126,10 @@ git -C "$chk" init -q && commit "$chk"
 printf '#!/bin/sh\necho "$@" > "%s/gl.args"\ncase "${GL_RC:-0}" in 0) ;; 3) echo "leak in x"; exit 3 ;; *) echo "gitleaks broke"; exit "$GL_RC" ;; esac\n' "$work" > "$work/fake/gitleaks"
 printf '#!/bin/sh\nfor a in "$@"; do echo "$a"; case "$a" in -*|warning) ;; *) [ -f "$a" ] || exit 9 ;; esac; done > "%s/sc.args"\n[ "${SC_RC:-0}" = 0 ] || { echo "SC2086 in run"; exit 1; }\n' "$work" > "$work/fake/shellcheck"
 chmod +x "$work/fake/gitleaks" "$work/fake/shellcheck"; cp "$work/fake/gitleaks" "$work/fake-gl/"
-cpath="$work/fake:/usr/bin:/bin"
+# Only the system tools check needs, so a gitleaks or shellcheck installed in /usr/bin (as on Linux) cannot leak in.
+mkdir -p "$work/sys"
+for t in bash env git readlink dirname mktemp rm grep head sed tr xargs cat; do ln -s "$(command -v "$t")" "$work/sys/$t"; done
+cpath="$work/fake:$work/sys"
 # Run from another folder: shellcheck gets paths relative to the repo, so check must run it there.
 out=$(cd / && PATH="$cpath" "$chk/bin/minion" check 2>&1) || fail "check-pass: $out"
 [ "$(echo "$out" | grep -c '^ok ')" = 4 ] || fail "check-pass-lines: $out"
@@ -140,11 +143,11 @@ grep -q -- '--exit-code 3' "$work/gl.args" || fail "check-gitleaks-exit-code: $(
 out=$(GL_RC=1 PATH="$cpath" "$chk/bin/minion" check 2>&1) && fail "check-gitleaks-broken: accepted"
 case "$out" in *"FAIL  gitleaks failed to run (exit 1)"*"gitleaks broke"*) ;; *) fail "check-gitleaks-broken-output: $out" ;; esac
 mkdir -p "$work/fake-sc"; cp "$work/fake/shellcheck" "$work/fake-sc/"
-out=$(PATH="$work/fake-sc:/usr/bin:/bin" "$chk/bin/minion" check 2>&1) && fail "check-no-gitleaks: accepted"
+out=$(PATH="$work/fake-sc:$work/sys" "$chk/bin/minion" check 2>&1) && fail "check-no-gitleaks: accepted"
 case "$out" in *"brew install gitleaks"*) ;; *) fail "check-no-gitleaks-hint: $out" ;; esac
 out=$(SC_RC=1 PATH="$cpath" "$chk/bin/minion" check 2>&1) && fail "check-shellcheck: accepted"
 case "$out" in *"FAIL  shellcheck found warnings"*"SC2086 in run"*) ;; *) fail "check-shellcheck-output: $out" ;; esac
-out=$(PATH="$work/fake-gl:/usr/bin:/bin" "$chk/bin/minion" check 2>&1) && fail "check-no-shellcheck: accepted"
+out=$(PATH="$work/fake-gl:$work/sys" "$chk/bin/minion" check 2>&1) && fail "check-no-shellcheck: accepted"
 case "$out" in *"brew install shellcheck"*) ;; *) fail "check-no-shellcheck-hint: $out" ;; esac
 # Only Python files the repo tracks fail; an untracked one (for example in a gitignored folder) does not.
 printf 'x\n' > "$chk/loose.py"

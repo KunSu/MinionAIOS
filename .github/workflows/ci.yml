@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # gitleaks scans the whole history
+          persist-credentials: false
+
+      # The target is the system bash 3.2. Pin /bin/bash so a newer bash added to the image cannot replace it.
+      - name: Use the system bash 3.2
+        if: runner.os == 'macOS'
+        run: |
+          mkdir "$RUNNER_TEMP/bash32" && ln -s /bin/bash "$RUNNER_TEMP/bash32/bash"
+          echo "$RUNNER_TEMP/bash32" >> "$GITHUB_PATH"
+
+      # The Ubuntu image already has shellcheck; both images have git and jq.
+      - name: Install shellcheck
+        if: runner.os == 'macOS'
+        run: brew install shellcheck
+
+      - name: Install gitleaks
+        env:
+          VERSION: 8.30.1
+        run: |
+          # sha256 values from gitleaks_8.30.1_checksums.txt in the release
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64)   asset=linux_x64    sum=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb ;;
+            macOS-ARM64) asset=darwin_arm64 sum=b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5 ;;
+            *) echo "no pinned gitleaks for $RUNNER_OS-$RUNNER_ARCH" >&2; exit 1 ;;
+          esac
+          f="$RUNNER_TEMP/gitleaks_${VERSION}_$asset.tar.gz"
+          curl -fsSL -o "$f" "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/${f##*/}"
+          echo "$sum  $f" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/gitleaks" && tar -xzf "$f" -C "$RUNNER_TEMP/gitleaks" gitleaks
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+
+      - name: Show tool versions
+        run: |
+          v=$(bash -c 'echo "$BASH_VERSION"')
+          echo "bash $v"; git --version; jq --version; shellcheck --version | sed -n 2p; echo "gitleaks $(gitleaks version)"
+          if [ "$RUNNER_OS" = macOS ]; then case "$v" in 3.2.*) ;; *) echo "expected bash 3.2" >&2; exit 1 ;; esac; fi
+
+      - name: Test install.sh
+        run: HOME=$(mktemp -d) bash tests/test_install.sh
+      - name: Test minion
+        run: HOME=$(mktemp -d) bash tests/test_minion.sh
+      - name: Test minion workstream
+        run: HOME=$(mktemp -d) bash tests/test_workstream.sh
+      - name: minion check
+        run: bin/minion check
