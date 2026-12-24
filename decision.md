@@ -68,3 +68,4 @@ This file records decisions that have been discussed and settled. Check it befor
 ## 2026-12-24
 
 - Files under docs/proposals/ are low risk: the planning assistant may push and squash merge them directly (approved by Kun on 2026-12-24).
+- docs/north-star.md defines the end state that the daily proposals and the weekly review plan toward. Change it only through a PR that Kun approves.
