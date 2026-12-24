@@ -64,3 +64,7 @@ This file records decisions that have been discussed and settled. Check it befor
 
 - Keep `minion check` scoped to the MinionAIOS repo, excluding workstreams and their projects: run gitleaks over the repo's git history, check that `CLAUDE.md` contains the line `@AGENTS.md`, run shellcheck on tracked shell scripts, report an error for every git-tracked `.py` file, exit non-zero if any check fails, and name the install command for any missing tool. This keeps the core checks independent of the projects people use with MinionAIOS and tells users how to install missing tools.
 - Run shellcheck at severity `warning`, so errors and warnings fail the check and style notes do not. Add a `# shellcheck disable=` comment with the reason on lines that intentionally show a literal `~` to the user, use a case pattern as a glob, or use variables that `bin/minion` sets before sourcing `lib/workstream.sh`, so each exception is explained in the code.
+
+## 2026-12-24
+
+- Files under docs/proposals/ are low risk: the planning assistant may push and squash merge them directly (approved by Kun on 2026-12-24).
