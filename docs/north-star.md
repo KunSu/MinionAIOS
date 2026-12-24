@@ -1,9 +1,9 @@
 # North Star
 
-MinionAIOS aims to be the best personal AI OS across AI platforms. It has reached that goal when all of these are true:
+MinionAIOS aims to be the best personal AI OS across AI platforms. We'll know it's there when all of these are true:
 
-1. The same core and workstreams work out of the box in Claude Code and Codex, in both the CLI and the desktop app, and behave the same way.
-2. An idea goes from being said out loud to merged, verified and evaluated in one closed loop, and people only make the decisions.
-3. Every feature has automatic verification that needs no person; where that isn't possible, the reason is written down.
-4. Anyone can get it running within 10 minutes of cloning it.
-5. A mistake that has been corrected never happens again: the fix lives in the architecture or in a check, not only in a rule.
+1. The same core and workstreams work out of the box in Claude Code and Codex, CLI and desktop, and behave the same in each.
+2. An idea moves from first mention to merged, verified, and evaluated, and people only make the decisions.
+3. Every feature has an automated check that needs no human. If a feature can't have one, we write down why.
+4. Anyone can clone the repo and have it running in under 10 minutes.
+5. Once a mistake is corrected, it doesn't happen again, because the fix goes into the architecture or a check, not just a rule.
