@@ -1,9 +1,9 @@
 # North Star
 
-MinionAIOS 要成为跨 AI 平台最好的个人 AIOS。达到终点时，下面每一条都成立：
+MinionAIOS aims to be the best personal AI OS across AI platforms. It has reached that goal when all of these are true:
 
-1. 同一套 core 和 workstream，在 Claude Code 和 Codex（CLI 和桌面）上开箱即用，行为一致。
-2. 一个 idea 从说出口到合并、验证、评估全程闭环，人只做决定。
-3. 每个功能都有不需要人的自动验证；做不到的写明原因。
-4. 任何人 clone 之后 10 分钟内能跑起来。
-5. 被纠正过的问题不会再犯：修在架构或检查里，而不是只写进规则。
+1. The same core and workstreams work out of the box in Claude Code and Codex, in both the CLI and the desktop app, and behave the same way.
+2. An idea goes from being said out loud to merged, verified and evaluated in one closed loop, and people only make the decisions.
+3. Every feature has automatic verification that needs no person; where that isn't possible, the reason is written down.
+4. Anyone can get it running within 10 minutes of cloning it.
+5. A mistake that has been corrected never happens again: the fix lives in the architecture or in a check, not only in a rule.
