@@ -4,12 +4,11 @@
 # It runs the installed claude and codex without a model call or a login: Claude Code reports the rule files it
 # loads to an InstructionsLoaded hook, and a UserPromptSubmit hook stops the prompt; `codex debug prompt-input`
 # prints what Codex would send, and `codex mcp list` shows the MCP servers it would start. A temporary HOME,
-# CLAUDE_CONFIG_DIR and CODEX_HOME keep your own login, settings and trust list out of it.
+# CLAUDE_CONFIG_DIR and CODEX_HOME keep the human's own login, settings and trust list out of it.
 # Each case checks the state decision.md describes (2026-12-20), before and after the one-time approval:
-#   Claude Code loads the core imported from outside the folder only after you approve it once.
+#   Claude Code loads the core imported from outside the folder only after the human approves it once.
 #   Codex reads AGENTS.override.md in any folder, but .codex/config.toml (settings, MCP servers) only once trusted.
-# The approval and the trust are seeded the way the tools record them. Whether the Claude Code dialog still asks,
-# and whether Codex asks to trust a folder that is not a git repo, needs a person: start each once in a new workstream.
+# The approval and the trust are seeded the way the tools record them, so a release that renames either fails here.
 # A missing claude or codex is skipped; set MINION_TEST_REQUIRE_AGENTS=1 to fail instead (CI does).
 set -u
 src="$(cd "$(dirname "$0")/.." && pwd)"
@@ -37,7 +36,7 @@ canary="rules-load-canary-$$"
 printf '\n%s\n' "$canary" >> "$core/AGENTS.md"
 core_rules="$core/AGENTS.md"
 
-# Run the agents as a new user with no login: nothing from your environment, only PATH and the temporary homes.
+# Run the agents as a new user with no login: nothing from the human's environment, only PATH and the temporary homes.
 run() {
   env -i PATH="$PATH" HOME="$home" TMPDIR="$work" CLAUDE_CONFIG_DIR="$home/.claude" CODEX_HOME="$home/.codex" \
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 ANTHROPIC_API_KEY=sk-ant-test ANTHROPIC_BASE_URL=http://127.0.0.1:9 "$@" < /dev/null
