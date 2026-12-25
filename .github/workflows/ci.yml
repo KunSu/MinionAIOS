@@ -64,3 +64,11 @@ jobs:
         run: HOME=$(mktemp -d) bash tests/test_workstream.sh
       - name: minion check
         run: bin/minion check
+
+      # Pinned like gitleaks; raise the versions on purpose to test a new release. No login is needed.
+      - name: Install Claude Code and Codex
+        run: |
+          npm install --prefix "$RUNNER_TEMP/agents" --no-audit --no-fund @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0
+          echo "$RUNNER_TEMP/agents/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Test that workstreams load the core rules
+        run: MINION_TEST_REQUIRE_AGENTS=1 bash tests/test_rules_load.sh
