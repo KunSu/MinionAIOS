@@ -32,6 +32,11 @@ command -v jq > /dev/null 2>&1 || { echo "FAIL jq is not installed"; exit 1; }
 # A core at ~/MinionAIOS, as install.sh puts it, so the workstream imports @~/MinionAIOS/AGENTS.md.
 home="$work/home"; core="$home/MinionAIOS"; mkdir -p "$core/bin" "$core/lib"
 cp "$src/bin/minion" "$core/bin/"; cp "$src/lib/workstream.sh" "$core/lib/"; cp "$src/AGENTS.md" "$src/CLAUDE.md" "$core/"
+cp -R "$src/hooks" "$src/templates" "$src/.claude" "$src/.codex" "$core/"
+# The corrections hook (rule 7) logs what it gives the agent, so the checks below see that Claude Code ran it.
+mv "$core/hooks/session-start.sh" "$core/hooks/session-start.real"
+printf '#!/bin/sh\n"$(dirname "$0")/session-start.real" "$@" | tee -a %s\n' "'$work/hook.log'" > "$core/hooks/session-start.sh"
+chmod +x "$core/hooks/session-start.sh"
 canary="rules-load-canary-$$"
 printf '\n%s\n' "$canary" >> "$core/AGENTS.md"
 core_rules="$core/AGENTS.md"
@@ -61,6 +66,22 @@ for ws in plain repo; do
   printf 'developer_instructions = "%s-config"\n' "$canary" > "$d/codex-config.toml"
   printf '{"mcpServers": {"rules-load-spy": {"command": "true"}}}\n' > "$d/mcp.json"
 done
+# got_hook <dir>: yes if the corrections hook gave the last session a corrections.md under <dir>/sessions/.
+got_hook() { if grep -qF "record the correction in $1/sessions/" "$work/hook.log"; then echo yes; else echo no; fi; }
+# codex_hook <dir>: yes if Codex started in <dir> gets this session's corrections.md from the hook. It runs the hook
+# without the one-time /hooks trust (--dangerously-bypass-hook-trust: this test vets the hook), points the model at
+# nowhere, and stops Codex once the hook has run or after 30 seconds.
+codex_hook() {
+  local pid i=0
+  : > "$work/hook.log"
+  (cd "$1" && exec env -i PATH="$PATH" HOME="$home" TMPDIR="$work" CODEX_HOME="$home/.codex" "$codex" exec \
+    --dangerously-bypass-hook-trust --skip-git-repo-check -c model_provider=minion_test \
+    -c 'model_providers.minion_test={name="minion_test",base_url="http://127.0.0.1:9/v1",wire_api="responses"}' hi) \
+    < /dev/null > "$work/codex.out" 2>&1 & pid=$!
+  while [ "$i" -lt 30 ] && ! grep -q . "$work/hook.log"; do sleep 1; i=$((i + 1)); done
+  sleep 1; kill "$pid" 2> /dev/null; wait "$pid" 2> /dev/null
+  got_hook "$1"
+}
 "$core/bin/minion" workstream update > /dev/null 2>&1 || fail "minion workstream update"
 
 # Claude Code: the hooks write each loaded rule file to $work/loaded and stop before any model call.
@@ -107,7 +128,9 @@ for ws in plain repo; do
   if [ -n "$claude" ]; then
     expect "claude, $kind, not approved: skips the core rules" no "$(claude_loads_core "$d")"
     claude_approve "$d"
+    : > "$work/hook.log"
     expect "claude, $kind, approved: loads the core rules" yes "$(claude_loads_core "$d")"
+    expect "claude, $kind: gets this session's corrections.md from the hook" yes "$(got_hook "$d")"
   fi
   if [ -n "$codex" ]; then
     expect "codex, $kind, not trusted: reads the core rules" yes "$(codex_reads "$d" "$canary")"
@@ -116,8 +139,19 @@ for ws in plain repo; do
     codex_trust "$(cd "$d" && pwd -P)"
     expect "codex, $kind, trusted: reads .codex/config.toml" yes "$(codex_reads "$d" "$canary-config")"
     expect "codex, $kind, trusted: has the workstream MCP server" yes "$(codex_spy "$d")"
+    expect "codex, $kind, trusted: gets this session's corrections.md from the hook" yes "$(codex_hook "$d")"
   fi
 done
+# A session in the core itself: the core's own .claude/settings.json and .codex/hooks.json run the hook. (Codex runs hooks only
+# after the user trusts them with /hooks; codex_hook skips that step.)
+if [ -n "$claude" ]; then
+  : > "$work/hook.log"; claude_loads_core "$core" > /dev/null
+  expect "claude, core: gets this session's corrections.md from the hook" yes "$(got_hook "$core")"
+fi
+if [ -n "$codex" ]; then
+  codex_trust "$core"
+  expect "codex, core: gets this session's corrections.md from the hook" yes "$(codex_hook "$core")"
+fi
 
 [ -z "$claude" ] || echo "      claude $(run "$claude" --version 2> /dev/null)"
 [ -z "$codex" ] || echo "      $(run "$codex" --version 2> /dev/null)"

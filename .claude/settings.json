@@ -1,0 +1,7 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "r=$(git rev-parse --show-toplevel 2> /dev/null || pwd) && \"$r/hooks/session-start.sh\" claude \"$r\"" }] }
+    ]
+  }
+}
