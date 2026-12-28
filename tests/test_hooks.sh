@@ -16,7 +16,7 @@ ctx() { printf '%s' "$2" | bash "$hook" "$1" "$ws" | jq -r .hookSpecificOutput.a
 # It names this session's corrections.md and the template, and creates nothing.
 out=$(ctx claude '{"session_id":"abc-123","cwd":"x","source":"startup"}')
 case "$out" in
-  *"$ws/sessions/"[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]"-claude-abc-123/corrections.md"*"$src/templates/corrections.md"*) ;;
+  *"$ws/sessions/"[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]"-claude-abc-123/corrections.md"*"$src/templates/corrections.md"*"promote-correction skill"*) ;;
   *) fail "context: $out" ;;
 esac
 [ -z "$(ls -A "$ws/sessions")" ] || fail "created-files: $(ls "$ws/sessions")"

@@ -35,5 +35,5 @@ out=$(jq -n --arg f "$f/corrections.md" --arg t "$core/templates/corrections.md"
   hookEventName: "SessionStart",
   additionalContext: ("MinionAIOS: when the user corrects you in this session, record the correction in " + $f
     + " as core rule 7 says. Create the folder and the file at the first correction, starting from the template "
-    + $t + ".")}}') || skip "jq could not write the hook output"
+    + $t + ". When an entry will happen again, offer the user the promote-correction skill to fix it in their workstream.")}}') || skip "jq could not write the hook output"
 printf '%s\n' "$out"
