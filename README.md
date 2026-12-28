@@ -16,7 +16,7 @@ bash ~/MinionAIOS/install.sh
 
 The installer asks once, may ask for your password, and creates your first workstream, `personal`. If it prints a PATH line, add it to the named file and reopen Terminal.
 
-For users, please open the [visual guide](https://kunsu.github.io/MinionAIOS/) and [how workstreams work](https://kunsu.github.io/MinionAIOS/workstreams.html) in your browser.
+For users, please open the [visual guide](https://kunsu.github.io/MinionAIOS/) and [how workstreams work](https://kunsu.github.io/MinionAIOS/#workstreams) in your browser.
 
 ## Use
 

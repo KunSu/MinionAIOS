@@ -13,8 +13,8 @@ Then start `claude` or `codex` in `~/.minion/workstreams/personal`. After changi
 
 ## Docs
 
-- [Picture guide](https://kunsu.github.io/MinionAIOS/): what MinionAIOS is and why it exists
-- [Workstreams](https://kunsu.github.io/MinionAIOS/workstreams.html): folders, customizing, update, moving an existing setup, corrections
+- [Picture guide](https://kunsu.github.io/MinionAIOS/): what MinionAIOS is, how workstreams work, and how to install it
+- [Workstreams](https://kunsu.github.io/MinionAIOS/#workstreams): folders, customizing, update, moving an existing setup, corrections
 - [README](https://github.com/KunSu/MinionAIOS/blob/main/README.md): install, use and customize
 - [AGENTS.md](https://github.com/KunSu/MinionAIOS/blob/main/AGENTS.md): the default rules every session loads
 
