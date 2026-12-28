@@ -91,4 +91,6 @@ nav a[aria-current=page]{text-decoration:underline;text-decoration-thickness:3px
 #workstreams .three{margin-top:30px}#workstreams .three a{font-weight:700}#workstreams .floor .wrap{padding:6px 0 4px}
 #corrections svg.wide{margin-top:4px}
 .start pre{max-width:760px;margin:6px 0 22px;color:var(--ink)}#workstreams .three{padding-bottom:30px}.night .start .btn{margin-top:4px}
-@media (max-width:719px){.page-head{padding-top:76px}.page-head p{font-size:18px}}
+.mint .floor :focus-visible{outline-color:#fff}
+@media (max-width:719px){.page-head{padding-top:76px}.page-head p{font-size:18px}nav .rules{display:none}}
+@media (max-width:359px){nav .mark{font-size:20px}nav a:not(.mark){padding:0 5px;font-size:15px}}

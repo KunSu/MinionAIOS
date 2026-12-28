@@ -1,6 +1,6 @@
 # MinionAIOS
 
-> MinionAIOS is an open-source shell harness that gives Claude Code and Codex the same default rules (AGENTS.md) and skills from one Git repo, plus workstreams: folders at ~/.minion/workstreams/<name>/ that add your own rules, skills, settings and MCP servers for each kind of work.
+> MinionAIOS is an open-source shell harness that gives Claude Code and Codex the same default rules (`AGENTS.md`) and skills from one Git repo, plus workstreams: folders at `~/.minion/workstreams/<name>/` that add your own rules, skills, settings and MCP servers for each kind of work.
 
 Install on macOS or Linux with Claude Code or Codex signed in:
 
