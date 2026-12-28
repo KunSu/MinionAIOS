@@ -9,3 +9,5 @@ skills/third-party.old/
 .claude/commands/
 .agents/skills/
 .minion-lock/
+# Corrections can hold work or personal details, and this repo is public
+sessions/
