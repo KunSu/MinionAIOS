@@ -86,10 +86,9 @@ main .room:last-child .floor{padding:8px 0 64px}.floor .small{font-size:17px;mar
 /* added with the workstreams page */
 nav a[aria-current=page]{text-decoration:underline;text-decoration-thickness:3px}
 .page-head{padding-top:104px}.page-head h1{font-size:clamp(36px,4vw,52px);max-width:16em}.page-head p{font-size:20px}
-.btn{display:inline-flex;align-items:center;margin-top:22px;font:700 17px/1.1 Sign,"Trebuchet MS",sans-serif;color:var(--ink);background:#fff;border:var(--line) solid var(--ink);border-radius:8px;min-height:46px;padding:8px 18px;text-decoration:none;transition:transform .15s}
+.btn{display:inline-flex;align-items:center;font:700 17px/1.1 Sign,"Trebuchet MS",sans-serif;color:var(--ink);background:#fff;border:var(--line) solid var(--ink);border-radius:8px;min-height:46px;padding:8px 18px;text-decoration:none;transition:transform .15s}
 .btn:hover{transform:translateY(-2px);text-decoration:none}
-.rooms a{color:#fff}.head .btn{margin-bottom:30px}
-.rooms{display:flex;flex-wrap:wrap;gap:6px 24px;margin:0;padding:0;list-style:none;font-size:18px}
-.floor pre{margin-top:10px;max-width:760px}
-.steps{margin:16px 0 0;padding-left:1.3em;max-width:46em;font-size:19px}.steps li{padding:3px 0 3px 6px}.steps li::marker{font-family:Tale,Georgia,serif}
-@media (max-width:719px){.page-head{padding-top:76px}.page-head p,.steps{font-size:18px}}
+#workstreams .three{margin-top:30px}#workstreams .three a{font-weight:700}#workstreams .floor .wrap{padding:6px 0 4px}
+#corrections svg.wide{margin-top:4px}
+.start pre{max-width:760px;margin:6px 0 22px;color:var(--ink)}#workstreams .three{padding-bottom:30px}.night .start .btn{margin-top:4px}
+@media (max-width:719px){.page-head{padding-top:76px}.page-head p{font-size:18px}}
