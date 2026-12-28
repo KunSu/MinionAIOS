@@ -1,6 +1,6 @@
 # MinionAIOS
 
-MinionAIOS gives Claude Code and Codex default rules and skills (reusable task instructions). A workstream is a folder at `~/.minion/workstreams/<name>/` with your own rules, skills, settings and MCP servers (connections to tools) on top of those defaults. Start the agent in that folder to use it.
+MinionAIOS gives Claude Code and Codex the same default rules (`AGENTS.md`) and skills (reusable task instructions) from one Git repo. A workstream is a folder at `~/.minion/workstreams/<name>/` with your own rules, skills, settings and MCP servers (connections to tools) on top of those defaults. Start the agent in that folder to use it.
 
 You need a Mac or Linux computer, with Claude Code or Codex installed and signed in.
 
@@ -16,7 +16,7 @@ bash ~/MinionAIOS/install.sh
 
 The installer asks once, may ask for your password, and creates your first workstream, `personal`. If it prints a PATH line, add it to the named file and reopen Terminal.
 
-For users, please open the [visual guide](https://kunsu.github.io/MinionAIOS/README.html) in your browser.
+For users, please open the [visual guide](https://kunsu.github.io/MinionAIOS/) and [how workstreams work](https://kunsu.github.io/MinionAIOS/workstreams.html) in your browser.
 
 ## Use
 
