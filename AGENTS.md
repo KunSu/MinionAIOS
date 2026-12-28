@@ -48,7 +48,7 @@ Agent 提议加功能前，先问自己：如果永远不做这个功能，用�
 原因：最简单的方案常常只是把问题往后推。用户先看到正确的做法，才能自己决定要不要走捷径。
 
 ## 7. 被纠正之后
-- 用户纠正了什么，就记进当前 session 的 corrections.md。这个文件放在 workstream 里，模板见 templates/corrections.md。
+- 用户纠正了什么，就记进当前 session 的 corrections.md。这个文件放在 session 所在的 workstream 或 core 里，路径由 SessionStart hook 给出，模板见 templates/corrections.md。
 - 只处理会再犯的问题，一次性的问题不用改系统。
 - 修的顺序：先改架构，让这个错不可能发生；做不到就改环境，用 lint、自动检查、hook 让机器来拦；都不行，才写进最对口的规则文档里。
 - 换个人也会遇到的问题，提给核心；只跟用户自己有关的，就改在 workstream 里。

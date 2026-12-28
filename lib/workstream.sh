@@ -11,12 +11,14 @@
 #   mcp.json              MCP servers, {"mcpServers": {...}}, for Claude Code and Codex (not tracked by git)
 #   codex-config.toml     Codex settings, used as is (not tracked by git: MCP servers there can hold tokens)
 #   skills/ agents/ commands/   the workstream's own skills, and Claude Code subagents and commands
-#   sessions/             session records (for a future feature)
+#   sessions/             one folder per session for its corrections.md (AGENTS.md rule 7)
 # `minion workstream update` generates the following files, listed in the workstream's .gitignore:
 #   AGENTS.override.md    rules with every import expanded for Codex, which does not expand imports
-#   .claude/settings.json merged settings (workstream takes precedence), MINION_WORKSTREAM and MCP approvals
+#   .claude/settings.json merged settings (workstream takes precedence), MINION_WORKSTREAM, MCP approvals
+#                         and the core's SessionStart hook (hooks/session-start.sh)
 #   .mcp.json             merged MCP servers (workstream takes precedence)
 #   .codex/config.toml    codex-config.toml plus the stdio and HTTP servers from .mcp.json
+#   .codex/hooks.json     the core's SessionStart hook for Codex
 #   .claude/skills/ .agents/skills/ .claude/agents/ .claude/commands/   links; the workstream's win
 # The core folder gets the same links. The user layer (~/.claude, ~/.claude.json, ~/.codex, ~/.agents)
 # loads in every folder. new and update list its items; minion never changes the user layer.
@@ -232,6 +234,9 @@ ws_link_all() {
   ws_entries agents "$2" > "$tmp/agents"; ws_link_dir "$1/.claude/agents" "$tmp/agents"
   ws_entries commands "$2" > "$tmp/commands"; ws_link_dir "$1/.claude/commands" "$tmp/commands"
 }
+# ws_hook <claude|codex> <workstream dir>: the command line that runs the core's SessionStart hook.
+ws_hook() { printf '%s %s %s' "$(ws_sq "$root/hooks/session-start.sh")" "$1" "$(ws_sq "$2")"; }
+ws_sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }   # quote for sh
 ws_link_core() { ws_real_dirs "$root"; ws_lock "$root"; ws_link_all "$root" ''; ws_unlock; }
 
 # ws_write <workstream dir> <path in it> <new content>: write a file managed by update.
@@ -402,14 +407,30 @@ ws_update_one() {
   jq -n --slurpfile c "$tmp/core-mcp" --slurpfile w "$tmp/ws-mcp" '{mcpServers: ($c[0] + $w[0])}' > "$tmp/mcp"
   # Merge workstream settings over the core's: objects merge; arrays and other values are replaced.
   # Add MINION_WORKSTREAM and approval for the servers in .mcp.json, effective once the folder is trusted.
-  jq -n --slurpfile c "$tmp/core-settings" --slurpfile w "$tmp/ws-settings" --slurpfile m "$tmp/mcp" --arg name "$name" '
+  # Add the core's SessionStart hook after any the settings define (AGENTS.md rule 7). Drop the core's own entry
+  # for it, which runs the hook for core sessions and would find no hooks/ folder in the workstream.
+  jq -n --slurpfile c "$tmp/core-settings" --slurpfile w "$tmp/ws-settings" --slurpfile m "$tmp/mcp" --arg name "$name" \
+    --arg hook "$(ws_hook claude "$d")" '
     ($m[0].mcpServers | keys) as $servers
-    | ($c[0] * $w[0]) | .env = ((.env // {}) + {MINION_WORKSTREAM: $name})
+    | ($c[0] | if (.hooks.SessionStart? | type) == "array"
+        then .hooks.SessionStart |= map(select(tostring | contains("hooks/session-start.sh") | not)) else . end) as $core
+    | ($core * $w[0]) | .env = ((.env // {}) + {MINION_WORKSTREAM: $name})
+    | if ((.hooks // {}) | type) == "object" and ((.hooks.SessionStart // []) | type) == "array"
+      then .hooks.SessionStart = ((.hooks.SessionStart // []) + [{hooks: [{type: "command", command: $hook}]}]) else . end
     | if ($servers | length) > 0 then .enabledMcpjsonServers = (((.enabledMcpjsonServers // []) + $servers) | unique) else . end' > "$tmp/settings"
+  if ! grep -qF session-start.sh "$tmp/settings"; then
+    echo "minion: $(ws_tilde "$d/claude-settings.json"): hooks.SessionStart is not a list, so Claude Code gets no corrections hook (rule 7)" >&2
+  fi
   ws_write "$d" .claude/settings.json "$tmp/settings"
   ws_write "$d" .mcp.json "$tmp/mcp"
   ws_codex "$d" > "$tmp/codex"
   if [ -s "$tmp/codex" ]; then ws_write "$d" .codex/config.toml "$tmp/codex"; else ws_drop "$d" .codex/config.toml; fi
+  # Codex reads project hooks from .codex/hooks.json as well as config.toml, so the hook never touches codex-config.toml.
+  if [ ! -f "$d/.codex/hooks.json" ]; then
+    echo "minion: Codex runs the minion SessionStart hook in $(ws_tilde "$d") only after you trust the folder and the hook once: run /hooks in Codex" >&2
+  fi
+  jq -n --arg hook "$(ws_hook codex "$d")" '{hooks: {SessionStart: [{hooks: [{type: "command", command: $hook}]}]}}' > "$tmp/codex-hooks"
+  ws_write "$d" .codex/hooks.json "$tmp/codex-hooks"
   ws_link_all "$d" "$d"
   for f in "$d"/skills/* "$d"/agents/* "$d"/commands/*; do
     if [ -L "$f" ] && [ ! -e "$f" ]; then echo "minion: $(ws_tilde "$f") points to $(readlink "$f"), which does not exist" >&2; fi

@@ -70,6 +70,9 @@ jobs:
       - name: Test minion workstream
         timeout-minutes: 10
         run: HOME=$(mktemp -d) bash tests/test_workstream.sh
+      - name: Test hooks
+        timeout-minutes: 10
+        run: HOME=$(mktemp -d) bash tests/test_hooks.sh
       - name: minion check
         timeout-minutes: 10
         run: bin/minion check

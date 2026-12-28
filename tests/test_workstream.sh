@@ -15,11 +15,13 @@ esc() { printf '%s' "$1" | sed 's/ /\\ /g'; }   # an @import path with spaces wr
 
 # Set up a core with numbered rules, one core skill, two third-party skills, settings and an MCP server.
 core="$work/core"; mkdir -p "$core/bin" "$core/lib" "$core/.claude"
-cp "$src/bin/minion" "$core/bin/"; cp "$src/lib/workstream.sh" "$core/lib/"
+cp "$src/bin/minion" "$core/bin/"; cp "$src/lib/workstream.sh" "$core/lib/"; cp -R "$src/hooks" "$src/templates" "$core/"
 printf '# AGENTS.md\n\n## 1. 语言\n- 用中文。\n\n## 2. 怎么问用户问题\n- 一次问完。\n' > "$core/AGENTS.md"
 printf '@AGENTS.md\n' > "$core/CLAUDE.md"
 skill "$core/skills/own" core; skill "$core/skills/third-party/shared" third-party; skill "$core/skills/third-party/plain" third-party
-printf '%s\n' '{"permissions":{"allow":["Read"]},"env":{"CORE":"1"},"model":"core-model"}' > "$core/.claude/settings.json"
+# The core's settings run the hook for core sessions; workstreams get their own entry instead (see the hook wiring below).
+jq -n --slurpfile h "$src/.claude/settings.json" '{permissions: {allow: ["Read"]}, env: {CORE: "1"}, model: "core-model",
+  hooks: {SessionStart: ([{hooks: [{type: "command", command: "core-own-hook"}]}] + $h[0].hooks.SessionStart)}}' > "$core/.claude/settings.json"
 printf '%s\n' '{"mcpServers":{"core-srv":{"command":"core-mcp","args":["--stdio"]}}}' > "$core/.mcp.json"
 unset CLAUDE_CONFIG_DIR CODEX_HOME MINION_WORKSTREAM MINION_PICK_STDIN
 export HOME="$work/home" MINION_HOME="$work/home/.minion"
@@ -116,6 +118,36 @@ mv "$core/.mcp.json" "$work/core-mcp"; mv "$w/codex-config.toml" "$work/codex-co
 [ ! -e "$c" ] || fail "codex-config-dropped"
 mv "$work/core-mcp" "$core/.mcp.json"; mv "$work/codex-config" "$w/codex-config.toml"; mv "$work/ws-mcp" "$w/mcp.json"
 
+# SessionStart hook wiring (AGENTS.md rule 7): update adds it after the settings' own hooks, for Claude Code and
+# Codex. The hook's own behavior is tested in tests/test_hooks.sh.
+printf '%s\n' '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"own-hook"}]}]}}' > "$w/claude-settings.json"
+"$minion" workstream update work 2> /dev/null
+s="$w/.claude/settings.json"; x="$w/.codex/hooks.json"
+[ "$(jq -r '.hooks.SessionStart[0].hooks[0].command' "$s")" = own-hook ] || fail "hook-own-kept: $(cat "$s")"
+hc=$(jq -r '.hooks.SessionStart[1].hooks[0].command' "$s")
+[ "$hc" = "'$core/hooks/session-start.sh' claude '$w'" ] || fail "hook-claude-command: $hc"
+[ "$(jq -r '.hooks.SessionStart[1].hooks[0].type' "$s")" = command ] && [ "$(jq -r '.hooks.SessionStart[0].hooks[0].type' "$x")" = command ] || fail "hook-type-command"
+[ "$(jq -r '.hooks.SessionStart | length' "$x")" = 1 ] && [ "$(jq -r '.hooks.SessionStart[0].hooks[0].command' "$x")" = "'$core/hooks/session-start.sh' codex '$w'" ] || fail "hook-codex-command: $(cat "$x")"
+! grep -q 'session-start' "$w/.codex/config.toml" || fail "hook-codex-not-in-config-toml"
+# Both generated command lines run as written (hook executable, quoting, argument order); Codex's even without sessions/.
+echo '{"session_id":"cl-1"}' | sh -c "$hc" | grep -q -- "-claude-cl-1/corrections.md" || fail "hook-claude-command-runs"
+xc=$(jq -r '.hooks.SessionStart[0].hooks[0].command' "$x"); mv "$w/sessions" "$work/sessions-saved"
+echo '{"session_id":"cx-9"}' | sh -c "$xc" | grep -q -- "-codex-cx-9/corrections.md" || fail "hook-codex-command-runs"
+mv "$work/sessions-saved" "$w/sessions"
+echo '{}' > "$w/claude-settings.json"; "$minion" workstream update work 2> /dev/null
+# The core's own hook entry gives way to the workstream's; the core's other hooks stay.
+jq -e --arg ours "'$core/hooks/session-start.sh' claude '$w'" '[.hooks.SessionStart[].hooks[0].command] == ["core-own-hook", $ours]' "$s" > /dev/null || fail "hook-core-entry-replaced: $(cat "$s")"
+# A hooks.SessionStart that is not a list is kept as it is, with a note, instead of stopping update.
+printf '%s\n' '{"hooks":{"SessionStart":{}}}' > "$w/claude-settings.json"
+"$minion" workstream update work 2> "$work/update.err" || fail "hook-bad-shape: update failed: $(cat "$work/update.err")"
+has hook-bad-shape-note 'hooks.SessionStart is not a list' "$work/update.err"
+[ "$(jq -c '.hooks.SessionStart' "$s")" = '{}' ] || fail "hook-bad-shape-kept: $(cat "$s")"
+echo '{}' > "$w/claude-settings.json"; "$minion" workstream update work 2> /dev/null
+# update says once that Codex needs /hooks trust: when it first writes the workstream's .codex/hooks.json.
+rm "$x"; "$minion" workstream update work 2> "$work/update.err"
+has hook-trust-note 'only after you trust the folder and the hook once: run /hooks in Codex' "$work/update.err"
+"$minion" workstream update work 2> "$work/update.err"
+grep -q 'run /hooks' "$work/update.err" && fail "hook-trust-note-repeated"
 # Links: workstream entries win over the core's; stale links go; anything that is not a link stays.
 skill "$w/skills/shared" ws; skill "$w/skills/mine" ws
 mkdir -p "$w/agents" "$w/commands"; echo agent > "$w/agents/rev.md"; echo cmd > "$w/commands/go.md"
