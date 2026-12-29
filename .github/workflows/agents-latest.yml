@@ -1,0 +1,65 @@
+name: Latest agents
+
+# CI pins Claude Code and Codex. This workflow runs the rules-load test against the newest releases once a week,
+# so a release that stops loading the core rules shows up as an issue instead of failing silently.
+on:
+  schedule:
+    # Fridays 9 PM Pacific standard time (Saturday 05:00 UTC). Cron runs in UTC, so during daylight saving time
+    # this is 10 PM Pacific. The run leaves the weekend for the human to fix what it finds.
+    - cron: "0 5 * * 6"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/agents-latest.yml
+
+permissions:
+  contents: read
+
+jobs:
+  rules-load:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the latest Claude Code and Codex
+        timeout-minutes: 10
+        run: |
+          npm install --prefix "$RUNNER_TEMP/agents" --no-audit --no-fund @anthropic-ai/claude-code@latest @openai/codex@latest
+          echo "$RUNNER_TEMP/agents/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Record the versions
+        id: versions
+        timeout-minutes: 10
+        run: |
+          echo "claude=$(claude --version)" >> "$GITHUB_OUTPUT"
+          echo "codex=$(codex --version)" >> "$GITHUB_OUTPUT"
+
+      - name: Test that workstreams load the core rules
+        timeout-minutes: 10
+        run: MINION_TEST_REQUIRE_AGENTS=1 HOME=$(mktemp -d) bash tests/test_rules_load.sh
+
+      # Only scheduled and manual runs open issues; a pull request shows the failure in its own checks.
+      - name: Open or update an issue
+        if: failure() && github.event_name != 'pull_request'
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CLAUDE_VERSION: ${{ steps.versions.outputs.claude }}
+          CODEX_VERSION: ${{ steps.versions.outputs.codex }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Latest agents no longer pass the rules-load test"
+          body=$(printf 'The weekly run of `tests/test_rules_load.sh` against the newest releases failed.\n\n- Claude Code: %s\n- Codex: %s\n- Run: %s\n\nCI still pins the older versions, so pull requests stay green until the pins move.\n' \
+            "${CLAUDE_VERSION:-unknown}" "${CODEX_VERSION:-unknown}" "$RUN_URL")
+          open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
