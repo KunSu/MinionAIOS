@@ -1,9 +1,15 @@
 name: CI
 
 on:
+  # Changes only under docs/ (the site and the proposal records) skip CI: nothing there is code the tests cover,
+  # and the macOS runner queue cancelled about half of those runs.
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
   pull_request:
+    paths-ignore:
+      - "docs/**"
 
 permissions:
   contents: read
@@ -13,7 +19,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # macOS runs on both arm64 (macos-latest) and Intel (macos-26-intel): arm64 runners are often short, and the
+        # "CI result" job below needs only one of the two macOS jobs to run and pass.
+        os: [ubuntu-latest, macos-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     # Time limits are per step: a job-level limit also counts the wait for a runner, and macOS arm64 runners
     # can take over 15 minutes to arrive.
@@ -31,11 +39,25 @@ jobs:
           mkdir "$RUNNER_TEMP/bash32" && ln -s /bin/bash "$RUNNER_TEMP/bash32/bash"
           echo "$RUNNER_TEMP/bash32" >> "$GITHUB_PATH"
 
-      # The Ubuntu image already has shellcheck; both images have git and jq.
+      # The Ubuntu image already has shellcheck; all images have git and jq. On macOS, a pinned release binary:
+      # brew install timed out after 10 minutes on the Intel image.
       - name: Install shellcheck
         timeout-minutes: 10
         if: runner.os == 'macOS'
-        run: brew install shellcheck
+        env:
+          VERSION: 0.11.0
+        run: |
+          # sha256 of the v0.11.0 release files, recorded when they were pinned (the release publishes no checksums)
+          case "$RUNNER_ARCH" in
+            ARM64) asset=darwin.aarch64 sum=56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79 ;;
+            X64)   asset=darwin.x86_64  sum=3c89db4edcab7cf1c27bff178882e0f6f27f7afdf54e859fa041fca10febe4c6 ;;
+            *) echo "no pinned shellcheck for macOS-$RUNNER_ARCH" >&2; exit 1 ;;
+          esac
+          f="$RUNNER_TEMP/shellcheck-v$VERSION.$asset.tar.xz"
+          curl -fsSL -o "$f" "https://github.com/koalaman/shellcheck/releases/download/v$VERSION/${f##*/}"
+          echo "$sum  $f" | shasum -a 256 -c -
+          tar -xJf "$f" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/shellcheck-v$VERSION" >> "$GITHUB_PATH"
 
       - name: Install gitleaks
         timeout-minutes: 10
@@ -46,6 +68,7 @@ jobs:
           case "$RUNNER_OS-$RUNNER_ARCH" in
             Linux-X64)   asset=linux_x64    sum=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb ;;
             macOS-ARM64) asset=darwin_arm64 sum=b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5 ;;
+            macOS-X64)   asset=darwin_x64   sum=dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709 ;;
             *) echo "no pinned gitleaks for $RUNNER_OS-$RUNNER_ARCH" >&2; exit 1 ;;
           esac
           f="$RUNNER_TEMP/gitleaks_${VERSION}_$asset.tar.gz"
@@ -86,3 +109,29 @@ jobs:
       - name: Test that workstreams load the core rules
         timeout-minutes: 10
         run: MINION_TEST_REQUIRE_AGENTS=1 bash tests/test_rules_load.sh
+
+  # One check for "can this merge": only a real failure blocks. A job that GitHub cancelled because no runner came
+  # does not count against the change, as long as Linux passed and at least one of the two macOS jobs passed.
+  result:
+    name: CI result
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Check the test jobs
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name | startswith("test (")) | "\(.name)\t\(.conclusion)"' > jobs.tsv
+          cat jobs.tsv
+          if grep -qv $'\t\(success\|cancelled\|skipped\)$' jobs.tsv; then echo "a test job failed" >&2; exit 1; fi
+          grep -q $'^test (ubuntu-latest)\tsuccess$' jobs.tsv || { echo "the Linux job did not pass" >&2; exit 1; }
+          grep -q $'^test (macos-[^)]*)\tsuccess$' jobs.tsv || { echo "neither macOS job ran and passed" >&2; exit 1; }
+          echo "ok"
