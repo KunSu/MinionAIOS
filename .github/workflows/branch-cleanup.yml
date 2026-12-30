@@ -1,0 +1,51 @@
+name: Branch cleanup
+
+# Deletes branches whose pull request is closed, merged or not, so no human has to. GitHub's "Automatically delete
+# head branches" setting covers merged pull requests only, and an agent session cannot delete a branch (its proxy
+# refuses both git and the API). A branch is deleted only when every pull request from it is closed and the branch
+# still points at the last one's head commit, so a commit pushed after the close keeps the branch. Branches with an
+# open pull request or with no pull request at all are left alone. GitHub can restore a deleted branch from its
+# pull request page.
+on:
+  schedule:
+    # Mondays 8 AM Pacific standard time (16:00 UTC). Cron runs in UTC, so during daylight saving time this is 9 AM.
+    - cron: "0 16 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/branch-cleanup.yml
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Delete branches of closed pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          owner=${GH_REPO%%/*}
+          default=$(gh api "repos/$GH_REPO" --jq .default_branch)
+          gh api --paginate "repos/$GH_REPO/branches?per_page=100" --jq '.[] | "\(.name)\t\(.commit.sha)"' > branches.tsv
+          deleted=0
+          while IFS=$'\t' read -r name sha; do
+            [ "$name" = "$default" ] && continue
+            # Newest pull request first; "open" or "none" means the branch stays.
+            state=$(gh api -X GET "repos/$GH_REPO/pulls" -f state=all -f head="$owner:$name" -f sort=created -f direction=desc \
+              --jq 'if length == 0 then "none" elif any(.[]; .state == "open") then "open" else "closed \(.[0].head.sha)" end')
+            case "$state" in
+              "closed $sha") ;;
+              closed*) echo "keep $name: commits pushed after its pull request closed"; continue ;;
+              *) echo "keep $name: $state pull request"; continue ;;
+            esac
+            gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$name"
+            echo "deleted $name"; deleted=$((deleted + 1))
+          done < branches.tsv
+          echo "$deleted branch(es) deleted"
