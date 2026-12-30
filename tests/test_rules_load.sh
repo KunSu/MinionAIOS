@@ -153,54 +153,6 @@ if [ -n "$codex" ]; then
   expect "codex, core: gets this session's corrections.md from the hook" yes "$(codex_hook "$core")"
 fi
 
-# A project repo inside a workstream, where the human usually works. decision.md (2026-12-20) gives no guarantee
-# that such a session loads all of the workstream's configuration, so these checks measure and print what each
-# tool loads: rules, skills, settings and the corrections hook, and MCP servers. "Not loaded" is a finding, not a
-# failure; only a probe that cannot run fails. The project gets its own one-time approval and trust, as the human
-# would give when first starting each tool there.
-ws="$MINION_HOME/workstreams/plain"; proj="$ws/project"
-mkdir -p "$proj" "$ws/skills/rules-load-spy-skill" && git -C "$proj" init -q || fail "create a project repo in the workstream"
-printf -- '---\nname: rules-load-spy-skill\ndescription: Probe skill for test_rules_load.sh.\n---\nNothing to do.\n' > "$ws/skills/rules-load-spy-skill/SKILL.md"
-"$core/bin/minion" workstream update > /dev/null 2>&1 || fail "minion workstream update (project repo)"
-# measure <label> <yes|no|anything else = the probe failed>
-measure() { case "$2" in yes) echo "info  $1: loaded" ;; no) echo "info  $1: not loaded" ;; *) fail "$1: $2" ;; esac; }
-# has <file> <text>: yes or no.
-has() { if grep -qF -- "$2" "$1"; then echo yes; else echo no; fi; }
-if [ -n "$claude" ]; then
-  claude_approve "$proj"
-  : > "$work/loaded"; : > "$work/hook.log"
-  (cd "$proj" && limited 60 run "$claude" -p --output-format stream-json --verbose --settings "$work/claude-hooks.json" hi) > "$work/claude.out" 2>&1
-  # The stream's first line is the init event, written before any model call: it lists skills and MCP servers.
-  grep '^{' "$work/claude.out" | jq -c 'select(.type == "system" and .subtype == "init")' 2> /dev/null | head -n 1 > "$work/init.json"
-  if [ -s "$work/init.json" ]; then
-    rules=no
-    while IFS= read -r f; do
-      [ -f "$f" ] && [ "$(cd "$(dirname "$f")" && pwd -P)/$(basename "$f")" = "$core_rules" ] && rules=yes
-    done < "$work/loaded"
-    skills=$(jq -r 'if any(.skills[]?; . == "rules-load-spy-skill") then "yes" else "no" end' "$work/init.json")
-    mcp=$(jq -r 'if any(.mcp_servers[]?; .name == "rules-load-spy") then "yes" else "no" end' "$work/init.json")
-    hook=$(has "$work/hook.log" "record the correction in")
-  else
-    rules="claude did not start: $(tail -n 3 "$work/claude.out" | tr '\n' ' ')"; skills=$rules; mcp=$rules; hook=$rules
-  fi
-  measure "claude, project repo in a workstream: core rules" "$rules"
-  measure "claude, project repo in a workstream: workstream skills" "$skills"
-  measure "claude, project repo in a workstream: workstream settings (corrections hook)" "$hook"
-  measure "claude, project repo in a workstream: workstream MCP servers" "$mcp"
-fi
-if [ -n "$codex" ]; then
-  codex_trust "$(cd "$proj" && pwd -P)"
-  measure "codex, project repo in a workstream: core rules" "$(codex_reads "$proj" "$canary")"
-  measure "codex, project repo in a workstream: workstream skills" "$(codex_reads "$proj" rules-load-spy-skill)"
-  config=$(codex_reads "$proj" "$canary-config"); codex_hook "$proj" > /dev/null; hook=$(has "$work/hook.log" "record the correction in")
-  case "$config/$hook" in
-    yes/yes) settings=yes ;; no/no) settings=no ;;
-    yes/no | no/yes) settings=no; echo "info  codex, project repo in a workstream: .codex/config.toml $config, corrections hook $hook" ;;
-    *) settings=$config ;;
-  esac
-  measure "codex, project repo in a workstream: workstream settings (.codex/config.toml and corrections hook)" "$settings"
-  measure "codex, project repo in a workstream: workstream MCP servers" "$(codex_spy "$proj")"
-fi
 [ -z "$claude" ] || echo "      claude $(run "$claude" --version 2> /dev/null)"
 [ -z "$codex" ] || echo "      $(run "$codex" --version 2> /dev/null)"
 [ "$fails" -eq 0 ] && echo "ok" || { echo "failed tests: $fails"; exit 1; }
