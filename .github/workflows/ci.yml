@@ -1,9 +1,15 @@
 name: CI
 
 on:
+  # Changes only under docs/ (the site and the proposal records) skip CI: nothing there is code the tests cover,
+  # and the macOS runner queue cancelled about half of those runs.
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
   pull_request:
+    paths-ignore:
+      - "docs/**"
 
 permissions:
   contents: read
