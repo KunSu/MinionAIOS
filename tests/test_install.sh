@@ -14,7 +14,6 @@ mkdir -p "$work/src/s"
 printf -- '---\nname: s\n---\n' > "$work/src/s/SKILL.md"
 git -C "$work/src" init -q && git -C "$work/src" add -A && git -C "$work/src" -c user.name=t -c user.email=t@t commit -qm x
 sys_tools="bash sh env git awk sed grep cmp mkdir rmdir ln readlink dirname basename cat wc tr sort uname mktemp rm mv cp chmod find ls head tail touch sleep comm true date id"
-[ "$(uname)" = Darwin ] && sys_tools="$sys_tools xcode-select"
 
 # fresh <name>: create a repo copy, home and PATH for one case; set $case, $path and $log.
 fresh() {
@@ -23,6 +22,7 @@ fresh() {
   printf '%s  %s  s\n' "$work/src" "$(git -C "$work/src" rev-parse HEAD)" > "$case/core/skills/third-party.lock"
   for t in $sys_tools; do ln -s "$(type -P "$t")" "$case/path/$t"; done   # type -P finds the executable file rather than a builtin
   path="$case/path"; log="$case/log"; : > "$log"
+  stub uname 'echo Darwin'; stub xcode-select 'exit 0'   # macOS with the Command Line Tools, on any host
 }
 # rm first: a tool in $path is a symlink to the real one, and writing through it would change the system.
 stub() { rm -f "$path/$1"; printf '#!/bin/sh\n%s\n' "$2" > "$path/$1"; chmod +x "$path/$1"; }
@@ -96,7 +96,7 @@ out=$(run --yes) || fail "brew exited with a nonzero status: $out"
 case "$out" in *"installed now:     gitleaks version: 1.0, shellcheck 1.0"*) ;; *) fail "brew-summary: $out" ;; esac
 
 # 3. No Homebrew: run sudo -v once, install Homebrew and tools, and print a PATH hint for brew.
-fresh nobrew; stub jq 'echo jq-1.7.1'; stub gitleaks 'echo 8.28.0'; stub id 'echo 1000'
+fresh nobrew; stub jq 'echo jq-1.7.1'; stub gitleaks 'echo 8.28.0'
 stub sudo "echo \"sudo \$*\" >> '$log'; case \"\$1\" in -v) exit 0 ;; -n) shift ;; esac; exec \"\$@\""
 mkdir -p "$case/brewbin"
 cat > "$case/brewstub" <<EOF
@@ -119,65 +119,30 @@ case "$out" in *"already installed: git "*", jq 1.7.1, gitleaks 8.28.0"*"install
 case "$out" in *"next: add Homebrew and its tools to PATH"*"brewbin/brew shellenv"*) ;; *) fail "nobrew-brew-hint: $out" ;; esac
 grep -q '^sudo -n true$' "$log" || fail "nobrew-keepalive: $(cat "$log")"
 
-# 3b. Linux without git and without Homebrew: git comes from the system package manager, in the same plan.
-fresh nogit; tools
-rm "$path/git" "$path/uname"
-stub uname 'echo Linux'
-stub apt-get "echo \"apt-get \$*\" >> '$log'; case \"\$1\" in install) ln -s $(type -P git) '$path/git' ;; esac"
-stub id 'echo 1000'   # not root, so sudo is used
-stub sudo "echo \"sudo \$*\" >> '$log'; case \"\$1\" in -v) exit 0 ;; -n) shift ;; esac; exec \"\$@\""
-plan=$(run --dry-run)
-case "$plan" in *"1. git: needed before anything else; installed with apt-get"*"Installation needs your password once (sudo)."*) ;; *) fail "nogit-plan: $plan" ;; esac
-out=$(run --yes) || fail "nogit exited non-zero: $out"
-grep -q '^apt-get install -y git$' "$log" || fail "nogit-install: $(cat "$log")"
-case "$out" in *"installed now:     git "*) ;; *) fail "nogit-summary: $out" ;; esac
-# A failing apt-get update stops the install instead of reporting success.
-rm "$path/git"; : > "$log"
-stub apt-get "echo \"apt-get \$*\" >> '$log'; case \"\$1\" in update) exit 100 ;; esac"
-out=$(run --yes) && fail "nogit-update-fails: accepted: $out"
-case "$out" in *"apt-get update failed"*) ;; *) fail "nogit-update-fails: $out" ;; esac
-! grep -q '^apt-get install' "$log" || fail "nogit-update-fails: installed anyway"
-# apt-get reporting success without git appearing is caught too.
-stub apt-get "echo \"apt-get \$*\" >> '$log'"
-out=$(run --yes) && fail "nogit-still-missing: accepted"
-case "$out" in *"git is still missing after apt-get ran"*) ;; *) fail "nogit-still-missing: $out" ;; esac
-
-# 3c. As root on Linux (a container): no sudo at all, and no password line.
-fresh asroot; tools
-rm "$path/git" "$path/uname"; stub uname 'echo Linux'; stub id 'echo 0'
-stub apt-get "echo \"apt-get \$*\" >> '$log'; case \"\$1\" in install) ln -s $(type -P git) '$path/git' ;; esac"
-plan=$(run --dry-run)
-case "$plan" in *"your password"*) fail "asroot-plan: $plan" ;; esac
-out=$(run --yes) || fail "asroot exited non-zero: $out"
-grep -q '^apt-get install -y git$' "$log" || fail "asroot-install: $(cat "$log")"
-
-# 3d. Not root and no sudo: stop before asking, and say what to do.
-fresh nosudo; tools
-rm "$path/git" "$path/uname"; stub uname 'echo Linux'; stub id 'echo 1000'; stub apt-get 'exit 0'
-out=$(run --yes) && fail "nosudo: accepted"
-case "$out" in *"install sudo or run bash install.sh as root"*) ;; *) fail "nosudo: $out" ;; esac
+# 3b. Not macOS: stop before showing a plan.
+fresh notmac; tools; stub uname 'echo Linux'
+out=$(run --dry-run) && fail "notmac: accepted"
+case "$out" in *"MinionAIOS runs on macOS only (found Linux)"*) ;; *) fail "notmac: $out" ;; esac
 
 # 4. macOS without the Command Line Tools: do not run git or open a dialog before consent.
 #    Then install without a dialog and list git as newly installed.
-if [ "$(uname)" = Darwin ]; then
-  fresh clt; tools; stub id 'echo 1000'
-  rm "$path/xcode-select" "$path/git"
-  stub git "[ -f '$case/clt' ] || echo \"git \$* before consent\" >> '$log'; exec $(command -v git) \"\$@\""
-  stub xcode-select "case \"\$1\" in -p) [ -f '$case/clt' ] ;; *) echo \"xcode-select \$*\" >> '$log' ;; esac"
-  stub softwareupdate "case \"\$1\" in -l) echo '* Label: Command Line Tools for Xcode-16.0' ;; -i) [ -f /tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress ] && echo \"softwareupdate \$*\" >> '$log'; touch '$case/clt' ;; esac"
-  stub sudo "echo \"sudo \$*\" >> '$log'; case \"\$1\" in -v) exit 0 ;; -n) shift ;; esac; exec \"\$@\""
-  plan=$(run --dry-run)
-  case "$plan" in *"Apple's Command Line Tools: provide git"*"Installation needs your password once (sudo)."*) ;; *) fail "clt-plan: $plan" ;; esac
-  [ ! -s "$log" ] || fail "clt-dry-run-touched: $(cat "$log")"
-  out=$(run --yes) || fail "clt exited with a nonzero status: $out"
-  ! grep -q 'before consent' "$log" || fail "clt-git-before-install: $(cat "$log")"
-  grep -q '^softwareupdate -i Command Line Tools for Xcode-16.0$' "$log" || fail "clt-install: $(cat "$log")"
-  [ "$(grep -c '^sudo -v$' "$log")" = 1 ] || fail "clt-one-password"
-  grep -q '^xcode-select --switch /Library/Developer/CommandLineTools$' "$log" || fail "clt-switch: $(cat "$log")"
-  case "$out" in *"installed now:     Command Line Tools (git "*) ;; *) fail "clt-summary: $out" ;; esac
-fi
+fresh clt; tools
+rm "$path/xcode-select" "$path/git"
+stub git "[ -f '$case/clt' ] || echo \"git \$* before consent\" >> '$log'; exec $(command -v git) \"\$@\""
+stub xcode-select "case \"\$1\" in -p) [ -f '$case/clt' ] ;; *) echo \"xcode-select \$*\" >> '$log' ;; esac"
+stub softwareupdate "case \"\$1\" in -l) echo '* Label: Command Line Tools for Xcode-16.0' ;; -i) [ -f /tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress ] && echo \"softwareupdate \$*\" >> '$log'; touch '$case/clt' ;; esac"
+stub sudo "echo \"sudo \$*\" >> '$log'; case \"\$1\" in -v) exit 0 ;; -n) shift ;; esac; exec \"\$@\""
+plan=$(run --dry-run)
+case "$plan" in *"Apple's Command Line Tools: provide git"*"Installation needs your password once (sudo)."*) ;; *) fail "clt-plan: $plan" ;; esac
+[ ! -s "$log" ] || fail "clt-dry-run-touched: $(cat "$log")"
+out=$(run --yes) || fail "clt exited with a nonzero status: $out"
+! grep -q 'before consent' "$log" || fail "clt-git-before-install: $(cat "$log")"
+grep -q '^softwareupdate -i Command Line Tools for Xcode-16.0$' "$log" || fail "clt-install: $(cat "$log")"
+[ "$(grep -c '^sudo -v$' "$log")" = 1 ] || fail "clt-one-password"
+grep -q '^xcode-select --switch /Library/Developer/CommandLineTools$' "$log" || fail "clt-switch: $(cat "$log")"
+case "$out" in *"installed now:     Command Line Tools (git "*) ;; *) fail "clt-summary: $out" ;; esac
 
-# 5. When run with a shell other than bash (dash on Linux), print a clear error before any syntax error.
+# 5. When run with a shell other than bash (where sh is not bash), print a clear error before any syntax error.
 if ! sh -c '[ -n "${BASH_VERSION:-}" ]'; then
   out=$(HOME="$work/h5" MINION_HOME="$work/h5/m" MINION_BIN="$work/h5/b" sh "$src/install.sh" --dry-run 2>&1 < /dev/null)
   case "$out" in *"run with bash"*) ;; *) fail "not-bash: $out" ;; esac

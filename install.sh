@@ -21,13 +21,13 @@ home=${MINION_HOME:-$HOME/.minion}
 minion="$root/bin/minion"
 lock="$root/skills/third-party.lock"
 link="$bindir/minion"
-os=$(uname)
+[ "$(uname)" = Darwin ] || die "MinionAIOS runs on macOS only (found $(uname))"
 short() { case "$1" in "$HOME"/*) echo "~${1#"$HOME"}" ;; *) echo "$1" ;; esac; }
 
 find_brew() {  # MINION_BREW_PATHS replaces the usual install locations (for tests)
   command -v brew 2> /dev/null && return
   local b
-  for b in ${MINION_BREW_PATHS-/opt/homebrew/bin/brew /usr/local/bin/brew /home/linuxbrew/.linuxbrew/bin/brew}; do
+  for b in ${MINION_BREW_PATHS-/opt/homebrew/bin/brew /usr/local/bin/brew}; do
     if [ -x "$b" ]; then echo "$b"; return; fi
   done
 }
@@ -37,18 +37,14 @@ if [ -n "$brew" ]; then eval "$("$brew" shellenv)"; fi   # include tools already
 
 # The plan uses "name|why" lines. With set -u, bash 3.2 fails on an empty "${a[@]}", so use
 # ${a[@]+...} guards. Homebrew and Apple's Command Line Tools need sudo.
-plan=() tplan=() tools=() already=() newly=() syspkgs=() sudo=0 clt=0 syspkg=''
-if [ "$os" = Darwin ] && ! xcode-select -p > /dev/null 2>&1; then
+plan=() tplan=() tools=() already=() newly=() sudo=0 clt=0
+if ! xcode-select -p > /dev/null 2>&1; then
   clt=1 sudo=1   # without these tools, /usr/bin/git is a stub that opens a dialog; do not call it
   plan+=("Apple's Command Line Tools|provide git, which this setup depends on")
 elif git --version > /dev/null 2>&1; then
   already+=("git $(git --version | awk '{ print $3 }')")
-elif [ "$os" = Darwin ]; then
-  die "git cannot run; reinstall Apple's Command Line Tools (xcode-select --install), then run bash install.sh again"
-elif [ -n "$brew" ]; then
-  tools+=(git); tplan+=("git|required throughout this setup")
 else
-  syspkgs+=(git)   # Linux without git: Homebrew itself needs git, so the system package manager installs it
+  die "git cannot run; reinstall Apple's Command Line Tools (xcode-select --install), then run bash install.sh again"
 fi
 version() {
   case "$1" in
@@ -66,16 +62,7 @@ need gitleaks "finds passwords and keys in files"
 need shellcheck "finds bugs in the repo's shell scripts"
 if [ ${#tools[@]} -gt 0 ] && [ -z "$brew" ]; then
   sudo=1
-  command -v curl > /dev/null 2>&1 || syspkgs+=(curl)   # the Homebrew installer downloads with curl
   plan+=("Homebrew|the package manager that installs ${tools[*]}")
-fi
-if [ ${#syspkgs[@]} -gt 0 ]; then
-  for pm in apt-get dnf yum zypper pacman; do
-    if command -v "$pm" > /dev/null 2>&1; then syspkg=$pm; break; fi
-  done
-  [ -n "$syspkg" ] || die "${syspkgs[*]} missing; install with your package manager, then run bash install.sh again"
-  sudo=1
-  plan=("${syspkgs[*]}|needed before anything else; installed with $syspkg" ${plan[@]+"${plan[@]}"})
 fi
 plan+=(${tplan[@]+"${tplan[@]}"})
 
@@ -104,7 +91,7 @@ fi
 profile() {  # the shell startup file that sets PATH
   case "$(basename "${SHELL:-sh}")" in
     zsh) echo ~/.zshrc ;;
-    bash) if [ "$os" = Darwin ]; then echo ~/.bash_profile; else echo ~/.bashrc; fi ;;
+    bash) echo ~/.bash_profile ;;
     *) echo "your shell's startup file" ;;
   esac
 }
@@ -140,9 +127,7 @@ fi
 echo "MinionAIOS will install:"
 i=0
 for p in ${plan[@]+"${plan[@]}"}; do i=$((i + 1)); printf '  %d. %s: %s\n' "$i" "${p%%|*}" "${p#*|}"; done
-is_root=0; [ "$(id -u)" = 0 ] && is_root=1
-if [ "$sudo" = 1 ] && [ "$is_root" = 0 ]; then
-  command -v sudo > /dev/null 2>&1 || die "this needs sudo, which is missing; install sudo or run bash install.sh as root"
+if [ "$sudo" = 1 ]; then
   echo "Installation needs your password once (sudo)."
 fi
 [ "$dry" = 0 ] || exit 0
@@ -153,8 +138,7 @@ if [ "$yes" = 0 ]; then
   case "$answer" in ''|y|Y|yes|Yes) ;; *) echo "Nothing was changed."; exit 1 ;; esac
 fi
 
-root() { if [ "$is_root" = 1 ]; then "$@"; else sudo "$@"; fi; }   # root needs no sudo (containers)
-if [ "$sudo" = 1 ] && [ "$is_root" = 0 ]; then
+if [ "$sudo" = 1 ]; then
   sudo -v   # ask for the password once; the loop keeps sudo authorization active during installation
   ( set +e; while kill -0 $$ 2> /dev/null; do sudo -n true; sleep 50; done ) > /dev/null 2>&1 &
   keep=$!
@@ -166,8 +150,8 @@ if [ "$clt" = 1 ]; then
   touch "$flag"
   label=$(softwareupdate -l 2> /dev/null | sed -n 's/^[* ]*Label: \(Command Line Tools.*\)$/\1/p' | sort -V | tail -1)
   if [ -n "$label" ]; then
-    root softwareupdate -i "$label" || true
-    root xcode-select --switch /Library/Developer/CommandLineTools || true
+    sudo softwareupdate -i "$label" || true
+    sudo xcode-select --switch /Library/Developer/CommandLineTools || true
   fi
   rm -f "$flag"
   if ! xcode-select -p > /dev/null 2>&1; then  # if installation without a dialog fails, open Apple's dialog and wait
@@ -177,18 +161,6 @@ if [ "$clt" = 1 ]; then
   fi
   git --version > /dev/null 2>&1 || die "git still cannot run after installing the Command Line Tools"
   newly+=("Command Line Tools (git $(version git))")
-fi
-if [ -n "$syspkg" ]; then
-  case "$syspkg" in
-    apt-get) root apt-get update -q || die "apt-get update failed; see the messages above"
-             root apt-get install -y "${syspkgs[@]}" || die "apt-get could not install ${syspkgs[*]}" ;;
-    pacman) root pacman -S --needed --noconfirm "${syspkgs[@]}" || die "pacman could not install ${syspkgs[*]}; a full system upgrade (pacman -Syu) may be needed first" ;;
-    *) root "$syspkg" install -y "${syspkgs[@]}" || die "$syspkg could not install ${syspkgs[*]}" ;;
-  esac
-  for x in "${syspkgs[@]}"; do
-    command -v "$x" > /dev/null 2>&1 || die "$x is still missing after $syspkg ran; see the messages above"
-  done
-  for x in "${syspkgs[@]}"; do if [ "$x" = git ]; then newly+=("git $(version git)"); else newly+=("$x"); fi; done
 fi
 if [ ${#tools[@]} -gt 0 ]; then
   if [ -z "$brew" ]; then

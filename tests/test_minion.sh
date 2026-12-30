@@ -126,7 +126,7 @@ git -C "$chk" init -q && commit "$chk"
 printf '#!/bin/sh\necho "$@" > "%s/gl.args"\ncase "${GL_RC:-0}" in 0) ;; 3) echo "leak in x"; exit 3 ;; *) echo "gitleaks broke"; exit "$GL_RC" ;; esac\n' "$work" > "$work/fake/gitleaks"
 printf '#!/bin/sh\nfor a in "$@"; do echo "$a"; case "$a" in -*|warning) ;; *) [ -f "$a" ] || exit 9 ;; esac; done > "%s/sc.args"\n[ "${SC_RC:-0}" = 0 ] || { echo "SC2086 in run"; exit 1; }\n' "$work" > "$work/fake/shellcheck"
 chmod +x "$work/fake/gitleaks" "$work/fake/shellcheck"; cp "$work/fake/gitleaks" "$work/fake-gl/"
-# Only the system tools check needs, so a gitleaks or shellcheck installed in /usr/bin (as on Linux) cannot leak in.
+# Only the system tools check needs, so a gitleaks or shellcheck installed in /usr/bin cannot leak in.
 mkdir -p "$work/sys"
 for t in bash env git readlink dirname mktemp rm grep head sed tr xargs cat; do ln -s "$(command -v "$t")" "$work/sys/$t"; done
 cpath="$work/fake:$work/sys"
