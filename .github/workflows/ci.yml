@@ -35,6 +35,12 @@ jobs:
           persist-credentials: false
 
       # The target is the system bash 3.2. Pin /bin/bash so a newer bash added to the image cannot replace it.
+      # Throwaway: hang on macOS on the first attempt only, to check that CI retry re-runs it.
+      - name: Simulated machine hang (test only)
+        if: runner.os == 'macOS' && github.run_attempt == 1
+        timeout-minutes: 1
+        run: sleep 120
+
       - name: Use the system bash 3.2
         timeout-minutes: 10
         if: runner.os == 'macOS'
