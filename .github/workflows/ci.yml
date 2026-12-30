@@ -23,8 +23,11 @@ jobs:
         # "CI result" job below needs only one of the two macOS jobs to run and pass.
         os: [ubuntu-latest, macos-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
-    # Time limits are per step: a job-level limit also counts the wait for a runner, and macOS arm64 runners
-    # can take over 15 minutes to arrive.
+    # Each step has its own 10-minute limit, but the runner enforces those on the machine: when the machine itself
+    # hangs, no step limit fires (a macos-26-intel job sat 30 minutes in one step on 2026-12-30). The job limit is
+    # enforced by GitHub, so it also stops a hung machine. 45 minutes leaves room for the longest runner wait seen
+    # (about 10 minutes; GitHub cancels a job with no runner after 15) plus a full run (about 7 minutes on Intel).
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,8 +113,9 @@ jobs:
         timeout-minutes: 10
         run: MINION_TEST_REQUIRE_AGENTS=1 bash tests/test_rules_load.sh
 
-  # One check for "can this merge": only a real failure blocks. A job that GitHub cancelled because no runner came
-  # does not count against the change, as long as Linux passed and at least one of the two macOS jobs passed.
+  # One check for "can this merge": only a real failure blocks. A job that GitHub cancelled before any runner picked
+  # it up does not count against the change, as long as Linux passed and at least one of the two macOS jobs passed.
+  # A job that got a runner and then was cancelled (a hang, a timeout) counts as a failure.
   result:
     name: CI result
     needs: test
@@ -129,9 +133,9 @@ jobs:
           ATTEMPT: ${{ github.run_attempt }}
         run: |
           gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" \
-            --jq '.jobs[] | select(.name | startswith("test (")) | "\(.name)\t\(.conclusion)"' > jobs.tsv
+            --jq '.jobs[] | select(.name | startswith("test (")) | "\(.name)\t\(if .conclusion == "cancelled" and (.runner_name // "") == "" then "no-runner" else .conclusion end)"' > jobs.tsv
           cat jobs.tsv
-          if grep -qv $'\t\(success\|cancelled\|skipped\)$' jobs.tsv; then echo "a test job failed" >&2; exit 1; fi
+          if grep -qv $'\t\(success\|no-runner\|skipped\)$' jobs.tsv; then echo "a test job failed" >&2; exit 1; fi
           grep -q $'^test (ubuntu-latest)\tsuccess$' jobs.tsv || { echo "the Linux job did not pass" >&2; exit 1; }
           grep -q $'^test (macos-[^)]*)\tsuccess$' jobs.tsv || { echo "neither macOS job ran and passed" >&2; exit 1; }
           echo "ok"
