@@ -18,6 +18,7 @@ permissions:
 jobs:
   rules-load:
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # enforced by GitHub, so a hung machine stops too; the step limits run on the machine
     permissions:
       contents: read
       issues: write
