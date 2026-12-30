@@ -35,6 +35,12 @@ jobs:
           fetch-depth: 0 # gitleaks scans the whole history
           persist-credentials: false
 
+      # TEMPORARY, removed before merge: a hang on the first attempt only, to check that CI retry still re-runs it.
+      - name: Simulated hang (test only)
+        if: github.run_attempt == 1
+        timeout-minutes: 1
+        run: sleep 120
+
       # The target is the system bash 3.2. Pin /bin/bash so a newer bash added to the image cannot replace it.
       - name: Use the system bash 3.2
         timeout-minutes: 10
