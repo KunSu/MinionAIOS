@@ -1,0 +1,44 @@
+name: CI retry
+
+# A macOS runner sometimes hangs or loses contact after it picks up a job (2026-12-30: an Intel job sat 30 minutes
+# in a 3-minute step). That is the machine, not the change, so this workflow re-runs the failed jobs of a CI run
+# once, by itself. It re-runs only when every failed job is a macOS job that stopped for a machine reason: a step
+# or job time limit, a lost runner, or a cancel after a runner picked the job up. A test that fails on its own is
+# never re-run. The re-run also re-runs "CI result", which then reports the outcome of the second attempt.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      checks: read
+    steps:
+      - name: Re-run the failed jobs once if only a macOS machine failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" \
+            --jq '.jobs[] | select(.name | startswith("test (")) | select(.conclusion == "failure" or (.conclusion == "cancelled" and (.runner_name // "") != "")) | "\(.id)\t\(.name)"' > failed.tsv
+          cat failed.tsv
+          [ -s failed.tsv ] || { echo "no test job stopped after getting a runner; nothing to re-run"; exit 0; }
+          while IFS=$'\t' read -r id name; do
+            case "$name" in "test (macos-"*) ;; *) echo "$name failed and is not a macOS job; not re-running"; exit 0 ;; esac
+            gh api "repos/$GH_REPO/check-runs/$id/annotations" --jq '.[] | select(.annotation_level == "failure") | .message' > notes.txt
+            echo "$name:"; sed 's/^/  /' notes.txt
+            if ! grep -qE 'has timed out after|exceeded the maximum execution time|lost communication with the server|received a shutdown signal|The operation was canceled' notes.txt; then
+              echo "$name failed for a reason other than the machine; not re-running"; exit 0
+            fi
+          done < failed.tsv
+          echo "only macOS machines failed; re-running the failed jobs once"
+          gh api -X POST "repos/$GH_REPO/actions/runs/$RUN_ID/rerun-failed-jobs"

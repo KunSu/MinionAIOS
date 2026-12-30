@@ -130,9 +130,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
-          ATTEMPT: ${{ github.run_attempt }}
         run: |
-          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" \
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" \
             --jq '.jobs[] | select(.name | startswith("test (")) | "\(.name)\t\(if .conclusion == "cancelled" and (.runner_name // "") == "" then "no-runner" else .conclusion end)"' > jobs.tsv
           cat jobs.tsv
           if grep -qv $'\t\(success\|no-runner\|skipped\)$' jobs.tsv; then echo "a test job failed" >&2; exit 1; fi
