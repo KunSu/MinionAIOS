@@ -17,7 +17,13 @@ permissions:
 
 jobs:
   rules-load:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1 # one job at a time, so a second failure comments on the issue the first one opened
+      matrix:
+        # macOS only, like CI. Both chips, so a week with no arm64 runner still gets a run.
+        os: [macos-latest, macos-26-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30 # enforced by GitHub, so a hung machine stops too; the step limits run on the machine
     permissions:
       contents: read
@@ -42,7 +48,7 @@ jobs:
 
       - name: Test that workstreams load the core rules
         timeout-minutes: 10
-        run: MINION_TEST_REQUIRE_AGENTS=1 HOME=$(mktemp -d) bash tests/test_rules_load.sh
+        run: MINION_TEST_REQUIRE_AGENTS=1 HOME=$(mktemp -d) /bin/bash tests/test_rules_load.sh
 
       # Only scheduled and manual runs open issues; a pull request shows the failure in its own checks.
       - name: Open or update an issue
@@ -54,10 +60,11 @@ jobs:
           CLAUDE_VERSION: ${{ steps.versions.outputs.claude }}
           CODEX_VERSION: ${{ steps.versions.outputs.codex }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUNNER_IMAGE: ${{ matrix.os }}
         run: |
           title="Latest agents no longer pass the rules-load test"
-          body=$(printf 'The weekly run of `tests/test_rules_load.sh` against the newest releases failed.\n\n- Claude Code: %s\n- Codex: %s\n- Run: %s\n\nCI still pins the older versions, so pull requests stay green until the pins move.\n' \
-            "${CLAUDE_VERSION:-unknown}" "${CODEX_VERSION:-unknown}" "$RUN_URL")
+          body=$(printf 'The weekly run of `tests/test_rules_load.sh` against the newest releases failed.\n\n- Runner: %s\n- Claude Code: %s\n- Codex: %s\n- Run: %s\n\nCI still pins the older versions, so pull requests stay green until the pins move.\n' \
+            "$RUNNER_IMAGE" "${CLAUDE_VERSION:-unknown}" "${CODEX_VERSION:-unknown}" "$RUN_URL")
           open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
             gh issue comment "$open" --body "$body"

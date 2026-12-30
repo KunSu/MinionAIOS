@@ -19,9 +19,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS runs on both arm64 (macos-latest) and Intel (macos-26-intel): arm64 runners are often short, and the
-        # "CI result" job below needs only one of the two macOS jobs to run and pass.
-        os: [ubuntu-latest, macos-latest, macos-26-intel]
+        # Tests run on macOS only (Kun, 2026-12-30: Linux is not a platform Kun targets), on both arm64 (macos-latest) and
+        # Intel (macos-26-intel): arm64 runners are often short, and the "CI result" job below needs only one of the two
+        # to run and pass.
+        os: [macos-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     # Each step has its own 10-minute limit, but the runner enforces those on the machine: when the machine itself
     # hangs, no step limit fires (a macos-26-intel job sat 30 minutes in one step on 2026-12-30). The job limit is
@@ -37,16 +38,14 @@ jobs:
       # The target is the system bash 3.2. Pin /bin/bash so a newer bash added to the image cannot replace it.
       - name: Use the system bash 3.2
         timeout-minutes: 10
-        if: runner.os == 'macOS'
         run: |
           mkdir "$RUNNER_TEMP/bash32" && ln -s /bin/bash "$RUNNER_TEMP/bash32/bash"
           echo "$RUNNER_TEMP/bash32" >> "$GITHUB_PATH"
 
-      # The Ubuntu image already has shellcheck; all images have git and jq. On macOS, a pinned release binary:
-      # brew install timed out after 10 minutes on the Intel image.
+      # Both images have git and jq. shellcheck comes from a pinned release binary: brew install timed out after
+      # 10 minutes on the Intel image.
       - name: Install shellcheck
         timeout-minutes: 10
-        if: runner.os == 'macOS'
         env:
           VERSION: 0.11.0
         run: |
@@ -54,7 +53,7 @@ jobs:
           case "$RUNNER_ARCH" in
             ARM64) asset=darwin.aarch64 sum=56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79 ;;
             X64)   asset=darwin.x86_64  sum=3c89db4edcab7cf1c27bff178882e0f6f27f7afdf54e859fa041fca10febe4c6 ;;
-            *) echo "no pinned shellcheck for macOS-$RUNNER_ARCH" >&2; exit 1 ;;
+            *) echo "no pinned shellcheck for $RUNNER_ARCH" >&2; exit 1 ;;
           esac
           f="$RUNNER_TEMP/shellcheck-v$VERSION.$asset.tar.xz"
           curl -fsSL -o "$f" "https://github.com/koalaman/shellcheck/releases/download/v$VERSION/${f##*/}"
@@ -68,11 +67,10 @@ jobs:
           VERSION: 8.30.1
         run: |
           # sha256 values from gitleaks_8.30.1_checksums.txt in the release
-          case "$RUNNER_OS-$RUNNER_ARCH" in
-            Linux-X64)   asset=linux_x64    sum=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb ;;
-            macOS-ARM64) asset=darwin_arm64 sum=b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5 ;;
-            macOS-X64)   asset=darwin_x64   sum=dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709 ;;
-            *) echo "no pinned gitleaks for $RUNNER_OS-$RUNNER_ARCH" >&2; exit 1 ;;
+          case "$RUNNER_ARCH" in
+            ARM64) asset=darwin_arm64 sum=b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5 ;;
+            X64)   asset=darwin_x64   sum=dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709 ;;
+            *) echo "no pinned gitleaks for $RUNNER_ARCH" >&2; exit 1 ;;
           esac
           f="$RUNNER_TEMP/gitleaks_${VERSION}_$asset.tar.gz"
           curl -fsSL -o "$f" "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/${f##*/}"
@@ -85,7 +83,7 @@ jobs:
         run: |
           v=$(bash -c 'echo "$BASH_VERSION"')
           echo "bash $v"; git --version; jq --version; shellcheck --version | sed -n 2p; echo "gitleaks $(gitleaks version)"
-          if [ "$RUNNER_OS" = macOS ]; then case "$v" in 3.2.*) ;; *) echo "expected bash 3.2" >&2; exit 1 ;; esac; fi
+          case "$v" in 3.2.*) ;; *) echo "expected bash 3.2" >&2; exit 1 ;; esac
 
       - name: Test install.sh
         timeout-minutes: 10
@@ -114,7 +112,7 @@ jobs:
         run: MINION_TEST_REQUIRE_AGENTS=1 bash tests/test_rules_load.sh
 
   # One check for "can this merge": only a real failure blocks. A job that GitHub cancelled before any runner picked
-  # it up does not count against the change, as long as Linux passed and at least one of the two macOS jobs passed.
+  # it up does not count against the change, as long as at least one of the two macOS jobs passed.
   # A job that got a runner and then was cancelled (a hang, a timeout) counts as a failure.
   result:
     name: CI result
@@ -135,6 +133,5 @@ jobs:
             --jq '.jobs[] | select(.name | startswith("test (")) | "\(.name)\t\(if .conclusion == "cancelled" and (.runner_name // "") == "" then "no-runner" else .conclusion end)"' > jobs.tsv
           cat jobs.tsv
           if grep -qv $'\t\(success\|no-runner\|skipped\)$' jobs.tsv; then echo "a test job failed" >&2; exit 1; fi
-          grep -q $'^test (ubuntu-latest)\tsuccess$' jobs.tsv || { echo "the Linux job did not pass" >&2; exit 1; }
           grep -q $'^test (macos-[^)]*)\tsuccess$' jobs.tsv || { echo "neither macOS job ran and passed" >&2; exit 1; }
           echo "ok"
