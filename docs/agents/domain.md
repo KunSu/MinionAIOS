@@ -7,20 +7,6 @@ How the engineering skills should consume this repo's domain documentation when 
 - **`decision.md`** at the repo root: the record of every settled decision, grouped by date. Read it before proposing or changing anything, and before asking the human a question it may already answer. This repo keeps no `docs/adr/`. A new decision becomes a dated line in `decision.md`, never an ADR file.
 - **`GLOSSARY.md`** at the repo root, once it exists. It does not exist yet: the `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates it when a term actually gets resolved. Until then, proceed silently; don't flag its absence or suggest creating it upfront.
 
-## File structure
-
-Single-context repo:
-
-```
-/
-├── AGENTS.md
-├── decision.md     ← settled decisions, by date
-├── GLOSSARY.md     ← created when the first term is resolved
-├── bin/
-├── lib/
-└── docs/
-```
-
 ## Use the glossary's vocabulary
 
 When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `GLOSSARY.md`. Don't drift to synonyms the glossary explicitly avoids.
