@@ -58,3 +58,19 @@ Agent 提议加功能前，先问自己：如果永远不做这个功能，用�
 ## 8. 写 skill
 写新 skill 或修改 skill 时，结构、写法和质量都以 mattpocock/skills 为参照。拿不准就先去读它 repo 里对应的 skill 对照，不要凭印象写。
 原因：统一用一个公认写得好的参照，所有 skill 的风格才会一致。
+
+## Agent skills
+
+本节只管在 MinionAIOS repo 本身里干活。在 workstream 或其他项目里忽略本节，用那个项目自己的设置。
+
+### Issue tracker
+
+Issue 和 spec 记在 MinionAIOS 的 GitHub Issues，用 `gh` CLI。见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+用默认的五个 triage label：`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`。见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+Single-context：决策记在根目录的 `decision.md`，不用 `docs/adr/`；`GLOSSARY.md` 有术语要记时再建。见 `docs/agents/domain.md`。
