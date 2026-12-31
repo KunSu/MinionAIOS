@@ -61,9 +61,11 @@ Agent 提议加功能前，先问自己：如果永远不做这个功能，用�
 
 ## Agent skills
 
+本节只管在 MinionAIOS repo 本身里干活。在 workstream 或其他项目里忽略本节，用那个项目自己的设置。
+
 ### Issue tracker
 
-Issue 和 spec 记在本 repo 的 GitHub Issues，用 `gh` CLI。见 `docs/agents/issue-tracker.md`。
+Issue 和 spec 记在 MinionAIOS 的 GitHub Issues，用 `gh` CLI。见 `docs/agents/issue-tracker.md`。
 
 ### Triage labels
 

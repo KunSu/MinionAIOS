@@ -34,7 +34,7 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 
 ## When a skill says "publish to the issue tracker"
 
-Create a GitHub issue.
+Create a GitHub issue. Creating, commenting on or closing an issue is an outward action: show the human the draft and wait for approval first (AGENTS.md rule 3).
 
 ## When a skill says "fetch the relevant ticket"
 
