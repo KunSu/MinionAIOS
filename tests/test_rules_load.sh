@@ -138,7 +138,7 @@ for ws in plain repo; do
     expect "claude, $kind: skips the core's DEVELOPMENT.md" no "$(loaded_has "$core_dev")"
     expect "claude, $kind: gets this session's corrections.md from the hook" yes "$(got_hook "$d")"
   fi
-  if grep -qF -e "$canary-dev" -e DEVELOPMENT.md "$d/AGENTS.override.md" "$d/.codex/config.toml" 2> /dev/null; then leak=yes; else leak=no; fi
+  if grep -qF -e "$canary-dev" -e DEVELOPMENT.md -e docs/agents/ "$d/AGENTS.override.md" "$d/.codex/config.toml" 2> /dev/null; then leak=yes; else leak=no; fi
   expect "$kind: generated AGENTS.override.md and .codex/config.toml leave out DEVELOPMENT.md" no "$leak"
   if [ -n "$codex" ]; then
     expect "codex, $kind, not trusted: reads the core rules" yes "$(codex_reads "$d" "$canary")"
