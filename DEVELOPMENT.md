@@ -1,6 +1,6 @@
 # Developing MinionAIOS
 
-Settings for work on the MinionAIOS repo itself. Claude Code loads this file through `CLAUDE.md`; `.codex/config.toml` points Codex to it once the human trusts the repo. A workstream imports only `AGENTS.md`, so nothing here reaches a workstream.
+Settings for work on the MinionAIOS repo itself; a workstream never loads this file.
 
 ## Agent skills
 

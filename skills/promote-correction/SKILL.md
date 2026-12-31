@@ -32,7 +32,7 @@ this one is and why. If it is personal, stop here. If it is shared, ask whether 
 Clone https://github.com/KunSu/MinionAIOS into a new `mktemp -d` folder and create a branch. After cloning, work there inside a
 sandbox that can write only to that folder and temporary folders until you show the user the draft in step 6, if the
 harness offers one; tell the user if it does not.
-Follow the clone's AGENTS.md; build an architecture or environment fix with the `tdd` skill. Commit on the branch; the
+Follow the clone's AGENTS.md and DEVELOPMENT.md; build an architecture or environment fix with the `tdd` skill. Commit on the branch; the
 commit stays in the clone.
 Done when every `tests/test_*.sh` (with a temporary HOME) and `bin/minion check` pass on that commit.
 

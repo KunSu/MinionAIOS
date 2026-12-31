@@ -39,6 +39,7 @@ printf '#!/bin/sh\n"$(dirname "$0")/session-start.real" "$@" | tee -a %s\n' "'$w
 chmod +x "$core/hooks/session-start.sh"
 canary="rules-load-canary-$$"
 printf '\n%s\n' "$canary" >> "$core/AGENTS.md"
+printf '\n%s-dev\n' "$canary" >> "$core/DEVELOPMENT.md"
 core_rules="$core/AGENTS.md"; core_dev="$core/DEVELOPMENT.md"
 
 # Run the agents as a new user with no login: nothing from the human's environment, only PATH and the temporary homes.
@@ -137,6 +138,8 @@ for ws in plain repo; do
     expect "claude, $kind: skips the core's DEVELOPMENT.md" no "$(loaded_has "$core_dev")"
     expect "claude, $kind: gets this session's corrections.md from the hook" yes "$(got_hook "$d")"
   fi
+  if grep -qF -e "$canary-dev" -e DEVELOPMENT.md "$d/AGENTS.override.md" "$d/.codex/config.toml" 2> /dev/null; then leak=yes; else leak=no; fi
+  expect "$kind: generated AGENTS.override.md and .codex/config.toml leave out DEVELOPMENT.md" no "$leak"
   if [ -n "$codex" ]; then
     expect "codex, $kind, not trusted: reads the core rules" yes "$(codex_reads "$d" "$canary")"
     expect "codex, $kind, not trusted: ignores .codex/config.toml" no "$(codex_reads "$d" "$canary-config")"
@@ -144,6 +147,7 @@ for ws in plain repo; do
     codex_trust "$(cd "$d" && pwd -P)"
     expect "codex, $kind, trusted: reads .codex/config.toml" yes "$(codex_reads "$d" "$canary-config")"
     expect "codex, $kind, trusted: gets no pointer to DEVELOPMENT.md" no "$(codex_reads "$d" "read DEVELOPMENT.md")"
+    expect "codex, $kind, trusted: gets no DEVELOPMENT.md content" no "$(codex_reads "$d" "$canary-dev")"
     expect "codex, $kind, trusted: has the workstream MCP server" yes "$(codex_spy "$d")"
     expect "codex, $kind, trusted: gets this session's corrections.md from the hook" yes "$(codex_hook "$d")"
   fi
