@@ -1,0 +1,2 @@
+# Codex reads this file only in the MinionAIOS repo and only once the human trusts it; a workstream never loads it.
+developer_instructions = "You are working in the MinionAIOS repo itself. Before starting, read DEVELOPMENT.md at the repo root: it holds settings that apply only to this repo, such as where issues go."
