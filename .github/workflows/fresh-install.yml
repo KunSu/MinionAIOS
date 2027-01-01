@@ -1,0 +1,53 @@
+name: Fresh install
+
+# Installs MinionAIOS for real on a clean macOS machine and times it against the 10-minute goal in docs/north-star.md.
+# tests/test_fresh_install.sh has the details. GitHub's macOS image comes with Homebrew and the Command Line Tools,
+# so their install time is not measured here; only a new Mac measures those.
+# A separate workflow, so it runs only when the install can change and stays out of "CI result": network or Homebrew
+# trouble must not block a merge while this check proves itself (Kun, 2027-01-01, proposal 2026-12-31-B).
+on:
+  push:
+    branches: [main]
+    paths:
+      - install.sh
+      - bin/**
+      - lib/**
+      - skills/third-party.lock
+      - hooks/**
+      - templates/**
+      - tests/test_fresh_install.sh
+      - .github/workflows/fresh-install.yml
+  pull_request:
+    paths:
+      - install.sh
+      - bin/**
+      - lib/**
+      - skills/third-party.lock
+      - hooks/**
+      - templates/**
+      - tests/test_fresh_install.sh
+      - .github/workflows/fresh-install.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fresh-install:
+    runs-on: macos-latest
+    timeout-minutes: 30 # enforced by GitHub, so a hung machine stops too; the test fails on its own after 10 minutes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The human installs these before MinionAIOS, so they are not part of the timed install. Pinned like CI.
+      - name: Install Claude Code and Codex
+        timeout-minutes: 10
+        run: |
+          npm install --prefix "$RUNNER_TEMP/agents" --no-audit --no-fund @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0
+          echo "$RUNNER_TEMP/agents/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Install MinionAIOS and time it
+        timeout-minutes: 20
+        run: /bin/bash tests/test_fresh_install.sh
