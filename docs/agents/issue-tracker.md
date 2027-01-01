@@ -16,6 +16,19 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
+## When `gh issue` returns HTTP 403
+
+`gh issue` uses GitHub's GraphQL API, and Claude Code cloud sessions refuse GraphQL with HTTP 403 ("GitHub GraphQL is not available from Claude Code sessions"). There, use the REST API through `gh api`. Inside a clone, `gh api` fills in `{owner}/{repo}` from the git remote. Sub-issues and blocking already have REST forms above.
+
+- **Create an issue**: write the body to a file, then `gh api -X POST repos/{owner}/{repo}/issues -f title="..." -F body=@body.md --jq '.number, .html_url'`. Add `-f "labels[]=<label>"` once per label.
+- **Read an issue**: `gh api repos/{owner}/{repo}/issues/<number> --jq '{number, title, body, state, labels: [.labels[].name]}'`, and its comments with `gh api repos/{owner}/{repo}/issues/<number>/comments --jq '[.[].body]'`.
+- **List issues**: `gh api -X GET repos/{owner}/{repo}/issues -f state=open -f per_page=100 --jq '[.[] | select(.pull_request == null) | {number, title, labels: [.labels[].name]}]'`. The REST list includes pull requests, which the `select` drops. Filter with `-f labels=<label>` (comma-separated labels must all match); a label added seconds ago may not show in the filter yet.
+- **Comment on an issue**: `gh api -X POST repos/{owner}/{repo}/issues/<number>/comments -f body="..."`, or `-F body=@comment.md` for a multi-line comment.
+- **Apply / remove labels**: `gh api -X POST repos/{owner}/{repo}/issues/<number>/labels -f "labels[]=<label>"` / `gh api -X DELETE repos/{owner}/{repo}/issues/<number>/labels/<label>`.
+- **Close**: post the explanation as a comment first, then `gh api -X PATCH repos/{owner}/{repo}/issues/<number> -f state=closed -f state_reason=completed` (`-f state_reason=not_planned` for an issue that will not be done).
+
+The rule under "When a skill says publish to the issue tracker" still applies: show the human the draft before creating, commenting on or closing an issue.
+
 This repo is public. An issue holds no private, personal or work-only detail; only work bound for the core becomes an issue here (see `decision.md`, 2026-12-30).
 
 File issues only into the user's own repo. Never file into `mattpocock/skills` (the repo these skills come from) unless the user owns it. In a fork, `gh` can default to the upstream parent, so before the first `gh issue create` of a session, check the target with `gh repo view --json nameWithOwner` and confirm it with the user if it is not their repo.
