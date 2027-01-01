@@ -31,7 +31,7 @@ command -v jq > /dev/null 2>&1 || { echo "FAIL jq is not installed"; exit 1; }
 
 # A core at ~/MinionAIOS, as install.sh puts it, so the workstream imports @~/MinionAIOS/AGENTS.md.
 home="$work/home"; core="$home/MinionAIOS"; mkdir -p "$core/bin" "$core/lib"
-cp "$src/bin/minion" "$core/bin/"; cp "$src/lib/workstream.sh" "$core/lib/"; cp "$src/AGENTS.md" "$src/CLAUDE.md" "$core/"
+cp "$src/bin/minion" "$core/bin/"; cp "$src/lib/workstream.sh" "$core/lib/"; cp "$src/AGENTS.md" "$src/CLAUDE.md" "$src/DEVELOPMENT.md" "$core/"
 cp -R "$src/hooks" "$src/templates" "$src/.claude" "$src/.codex" "$core/"
 # The corrections hook (rule 7) logs what it gives the agent, so the checks below see that Claude Code ran it.
 mv "$core/hooks/session-start.sh" "$core/hooks/session-start.real"
@@ -39,7 +39,8 @@ printf '#!/bin/sh\n"$(dirname "$0")/session-start.real" "$@" | tee -a %s\n' "'$w
 chmod +x "$core/hooks/session-start.sh"
 canary="rules-load-canary-$$"
 printf '\n%s\n' "$canary" >> "$core/AGENTS.md"
-core_rules="$core/AGENTS.md"
+printf '\n%s-dev\n' "$canary" >> "$core/DEVELOPMENT.md"
+core_rules="$core/AGENTS.md"; core_dev="$core/DEVELOPMENT.md"
 
 # Run the agents as a new user with no login: nothing from the human's environment, only PATH and the temporary homes.
 run() {
@@ -94,9 +95,13 @@ claude_loads_core() {
   (cd "$1" && limited 60 run "$claude" -p --settings "$work/claude-hooks.json" hi) > "$work/claude.out" 2>&1
   # The workstream CLAUDE.md always loads; no file at all means claude did not start.
   if ! grep -q . "$work/loaded"; then echo "no rules at all: $(tail -n 3 "$work/claude.out" | tr '\n' ' ')"; return; fi
+  loaded_has "$core_rules"
+}
+# loaded_has <file>: yes if the last Claude Code session loaded <file> (a physical path).
+loaded_has() {
   while IFS= read -r f; do
     [ -f "$f" ] || continue
-    if [ "$(cd "$(dirname "$f")" && pwd -P)/$(basename "$f")" = "$core_rules" ]; then echo yes; return; fi
+    if [ "$(cd "$(dirname "$f")" && pwd -P)/$(basename "$f")" = "$1" ]; then echo yes; return; fi
   done < "$work/loaded"
   echo no
 }
@@ -130,14 +135,19 @@ for ws in plain repo; do
     claude_approve "$d"
     : > "$work/hook.log"
     expect "claude, $kind, approved: loads the core rules" yes "$(claude_loads_core "$d")"
+    expect "claude, $kind: skips the core's DEVELOPMENT.md" no "$(loaded_has "$core_dev")"
     expect "claude, $kind: gets this session's corrections.md from the hook" yes "$(got_hook "$d")"
   fi
+  if grep -qF -e "$canary-dev" -e DEVELOPMENT.md -e docs/agents/ "$d/AGENTS.override.md" "$d/.codex/config.toml" 2> /dev/null; then leak=yes; else leak=no; fi
+  expect "$kind: generated AGENTS.override.md and .codex/config.toml leave out DEVELOPMENT.md" no "$leak"
   if [ -n "$codex" ]; then
     expect "codex, $kind, not trusted: reads the core rules" yes "$(codex_reads "$d" "$canary")"
     expect "codex, $kind, not trusted: ignores .codex/config.toml" no "$(codex_reads "$d" "$canary-config")"
     expect "codex, $kind, not trusted: starts no workstream MCP server" no "$(codex_spy "$d")"
     codex_trust "$(cd "$d" && pwd -P)"
     expect "codex, $kind, trusted: reads .codex/config.toml" yes "$(codex_reads "$d" "$canary-config")"
+    expect "codex, $kind, trusted: gets no pointer to DEVELOPMENT.md" no "$(codex_reads "$d" "read DEVELOPMENT.md")"
+    expect "codex, $kind, trusted: gets no DEVELOPMENT.md content" no "$(codex_reads "$d" "$canary-dev")"
     expect "codex, $kind, trusted: has the workstream MCP server" yes "$(codex_spy "$d")"
     expect "codex, $kind, trusted: gets this session's corrections.md from the hook" yes "$(codex_hook "$d")"
   fi
@@ -146,10 +156,13 @@ done
 # after the user trusts them with /hooks; codex_hook skips that step.)
 if [ -n "$claude" ]; then
   : > "$work/hook.log"; claude_loads_core "$core" > /dev/null
+  expect "claude, core: loads DEVELOPMENT.md" yes "$(loaded_has "$core_dev")"
   expect "claude, core: gets this session's corrections.md from the hook" yes "$(got_hook "$core")"
 fi
 if [ -n "$codex" ]; then
+  expect "codex, core, not trusted: gets no pointer to DEVELOPMENT.md" no "$(codex_reads "$core" "read DEVELOPMENT.md")"
   codex_trust "$core"
+  expect "codex, core, trusted: is pointed to DEVELOPMENT.md" yes "$(codex_reads "$core" "read DEVELOPMENT.md")"
   expect "codex, core: gets this session's corrections.md from the hook" yes "$(codex_hook "$core")"
 fi
 
