@@ -34,6 +34,10 @@ permissions:
 
 jobs:
   fresh-install:
+    strategy: # TEMPORARY, removed before merge: three normal runs and one with a 1-second limit that must fail
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3, 4]
     runs-on: macos-latest
     timeout-minutes: 30 # enforced by GitHub, so a hung machine stops too; the test fails on its own after 10 minutes
     steps:
@@ -51,3 +55,5 @@ jobs:
       - name: Install MinionAIOS and time it
         timeout-minutes: 20
         run: /bin/bash tests/test_fresh_install.sh
+        env:
+          MINION_FRESH_LIMIT: ${{ matrix.run == 4 && 1 || 600 }}
