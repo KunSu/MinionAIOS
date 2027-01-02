@@ -155,4 +155,4 @@ Decisions from grilling the other core items (Kun, 2027-01-01):
 - The SessionStart hook gives each session the path `tmp/<date>-<agent>-<session>` at the main checkout's root and creates nothing; the agent creates the folder when it first needs it, as with `corrections.md`.
 - The `progress.md` template, for projects with no issue tracker, has State, Environment, Changes, Next and TODO sections and no decisions section; `AGENTS.md` does not change. The design-doc rules and template do not enter the core for now; they are added when a project needs them.
 - Every workstream enables both mods, `context-bar` and `event-sounds`, by default, and Codex plays the sounds through its own hook. How Claude Code loads a mod from a project folder is researched first.
-- The hooks and the tmp change alter every session's default behaviour, so they are high risk; the rest follow the risk table.
+- The hooks, the tmp change and enabling the mods by default alter every session's default behaviour, so they are high risk; the rest follow the risk table.
